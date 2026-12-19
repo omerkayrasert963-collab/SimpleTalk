@@ -109,9 +109,17 @@ document.addEventListener("DOMContentLoaded", () => {
             const target = document.getElementById(btn.dataset.tab);
             target.classList.remove("hidden");
 
-            if (btn.dataset.tab === "feed-tab") loadPosts("post");
-            if (btn.dataset.tab === "shorts-tab") loadPosts("short");
-            if (btn.dataset.tab === "groups-tab") loadGroups();
+            if (btn.dataset.tab === "feed-tab") {
+                stopAutoRefresh();
+                loadPosts("post");
+            }
+            if (btn.dataset.tab === "shorts-tab") {
+                stopAutoRefresh();
+                loadPosts("short");
+            }
+            if (btn.dataset.tab === "groups-tab") {
+                loadGroups();
+            }
         });
     });
 
@@ -258,7 +266,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             let mediaHtml = "";
             if (p.media_url) {
-                const isVideo = /\.(mp4|webm|mov)$/i.test(p.media_url);
+                const isVideo = /\.(mp4|webm|mov)$/i.test(p.media_url) || p.media_url.startsWith("data:video/");
                 mediaHtml = isVideo
                     ? `<video src="${p.media_url}" controls class="post-media-preview"></video>`
                     : `<img src="${p.media_url}" class="post-media-preview">`;
@@ -389,8 +397,27 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // --- 6. GRUPLAR VE SOHBET ---
+    // --- 6. GRUPLAR VE SOHBET (OTOMATİK CANLI YENİLEME EKLENDİ) ---
     let activeGroupId = null;
+    let messageInterval = null;
+    let lastMessageCount = -1;
+
+    function startAutoRefresh(groupId) {
+        stopAutoRefresh();
+        lastMessageCount = -1;
+        messageInterval = setInterval(() => {
+            if (activeGroupId === groupId) {
+                loadMessages(groupId, true);
+            }
+        }, 2000); // Her 2 saniyede bir yeni mesaj var mı diye kontrol eder
+    }
+
+    function stopAutoRefresh() {
+        if (messageInterval) {
+            clearInterval(messageInterval);
+            messageInterval = null;
+        }
+    }
 
     async function loadGroups() {
         const res = await fetch("/api/groups");
@@ -420,7 +447,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById("chat-group-name").textContent = btn.dataset.name;
                 document.getElementById("chat-group-meta").textContent = btn.dataset.meta;
                 document.getElementById("chat-box").classList.remove("hidden");
-                loadMessages(activeGroupId);
+                await loadMessages(activeGroupId, false);
+                startAutoRefresh(activeGroupId);
             });
         });
     }
@@ -448,9 +476,18 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    async function loadMessages(groupId) {
+    async function loadMessages(groupId, isAuto = false) {
         const res = await fetch(`/api/groups/${groupId}/messages`);
         const msgs = await res.json();
+
+        // Otomatik yenilemede mesaj sayısı değişmediyse ekranı boşuna sıfırlama
+        if (isAuto && msgs.length === lastMessageCount) {
+            return;
+        }
+
+        const hadPrevious = lastMessageCount !== -1 && msgs.length > lastMessageCount;
+        lastMessageCount = msgs.length;
+
         const box = document.getElementById("chat-messages");
         box.innerHTML = "";
         msgs.forEach(m => {
@@ -466,6 +503,11 @@ document.addEventListener("DOMContentLoaded", () => {
             box.appendChild(div);
         });
         box.scrollTop = box.scrollHeight;
+
+        // Yeni mesaj karşı taraftan geldiyse hafif bildirim sesi çal
+        if (isAuto && hadPrevious) {
+            playSound("msg");
+        }
     }
 
     document.getElementById("send-chat-btn").addEventListener("click", async () => {
@@ -481,7 +523,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         playSound("msg");
         input.value = "";
-        loadMessages(activeGroupId);
+        loadMessages(activeGroupId, false);
     });
 
     document.getElementById("chat-file-input").addEventListener("change", async (e) => {
@@ -491,11 +533,13 @@ document.addEventListener("DOMContentLoaded", () => {
         await fetch(`/api/groups/${activeGroupId}/messages`, { method: "POST", body: fd });
         playSound("msg");
         e.target.value = "";
-        loadMessages(activeGroupId);
+        loadMessages(activeGroupId, false);
     });
 
     document.getElementById("close-chat-btn").addEventListener("click", () => {
         document.getElementById("chat-box").classList.add("hidden");
+        stopAutoRefresh();
+        activeGroupId = null;
     });
 
     // --- 7. BİLDİRİMLER ---
