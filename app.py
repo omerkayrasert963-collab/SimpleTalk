@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import time
+import base64
 from flask import Flask, render_template, request, jsonify, session, send_from_directory
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
@@ -325,9 +326,10 @@ def create_post():
         post_type = request.form.get("post_type", "post")
         file = request.files.get("media")
         if file and file.filename:
-            filename = f"{int(time.time())}_{secure_filename(file.filename)}"
-            file.save(os.path.join(app.config["UPLOAD_FOLDER"], filename))
-            media_url = f"/static/uploads/{filename}"
+            file_bytes = file.read()
+            mime_type = file.content_type or "application/octet-stream"
+            b64_data = base64.b64encode(file_bytes).decode("utf-8")
+            media_url = f"data:{mime_type};base64,{b64_data}"
     else:
         data = request.get_json() or {}
         content = (data.get("content") or "").strip()
@@ -522,9 +524,7 @@ def send_message(group_id):
     if request.content_type and "multipart/form-data" in request.content_type:
         file = request.files.get("file")
         if file and file.filename:
-            filename = f"msg_{int(time.time())}_{secure_filename(file.filename)}"
-            file.save(os.path.join(app.config["UPLOAD_FOLDER"], filename))
-            content = f"/static/uploads/{filename}"
+            filename = secure_filename(file.filename)
             ext = filename.lower().split(".")[-1]
             if ext in ["mp4", "webm", "mov"]:
                 msg_type = "video"
@@ -532,6 +532,11 @@ def send_message(group_id):
                 msg_type = "gif"
             else:
                 msg_type = "image"
+
+            file_bytes = file.read()
+            mime_type = file.content_type or "application/octet-stream"
+            b64_data = base64.b64encode(file_bytes).decode("utf-8")
+            content = f"data:{mime_type};base64,{b64_data}"
     else:
         data = request.get_json() or {}
         content = (data.get("content") or "").strip()
