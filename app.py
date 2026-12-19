@@ -6,7 +6,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
-app.secret_key = "simpletalk-super-gizli-anahtar-2026"
+app.secret_key = os.environ.get("SECRET_KEY", "simpletalk-super-gizli-anahtar-2026")
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_NAME = os.path.join(BASE_DIR, "simpletalk.db")
@@ -114,6 +114,10 @@ def init_db():
 
     conn.commit()
     conn.close()
+
+
+# Gunicorn (Render) ile çalışırken de tabloların otomatik oluşması için burada çağırıyoruz!
+init_db()
 
 
 def add_notification(username, message):
@@ -417,5 +421,5 @@ def get_notifications():
 
 
 if __name__ == "__main__":
-    init_db()
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
