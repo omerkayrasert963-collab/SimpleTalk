@@ -405,3 +405,48 @@ body {
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes popIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
 @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+/* --- MOBİL UYUM (Telefon ve Küçük Ekranlar) --- */
+* {
+    box-sizing: border-box;
+}
+
+img, video {
+    max-width: 100%;
+    height: auto;
+    border-radius: 8px;
+}
+
+@media (max-width: 768px) {
+    body {
+        padding: 8px;
+        overflow-x: hidden;
+    }
+
+    .container, .main, .content, .chat-container, .card, .post {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        padding: 10px !important;
+    }
+
+    /* Yan yana duran menü veya panelleri alt alta al */
+    .layout, .wrapper, .row, .groups-layout, nav, header {
+        flex-direction: column !important;
+        gap: 8px;
+    }
+
+    /* Giriş kutuları ve butonları telefonda rahat dokunulur yap */
+    input, textarea, select, button {
+        width: 100% !important;
+        font-size: 16px !important; /* iPhone/Android'de otomatik yakınlaştırmayı önler */
+        padding: 10px 12px;
+    }
+
+    /* Mesaj baloncuklarının ekrandan taşmasını önle */
+    .message, .msg, .comment {
+        max-width: 90% !important;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+    }
+}
