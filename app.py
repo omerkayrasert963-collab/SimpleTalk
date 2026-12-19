@@ -5,6 +5,17 @@ from flask import Flask, render_template, request, jsonify, session, send_from_d
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
+# Render'da DATABASE_URL varsa PostgreSQL kullan
+DATABASE_URL = os.environ.get("DATABASE_URL")
+if DATABASE_URL and DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+USE_POSTGRES = bool(DATABASE_URL)
+
+if USE_POSTGRES:
+    import psycopg2
+    import psycopg2.extras
+
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "simpletalk-super-gizli-anahtar-2026")
 
@@ -17,98 +28,170 @@ app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # Maks 50 MB
 
 
 def get_db():
+    if USE_POSTGRES:
+        conn = psycopg2.connect(DATABASE_URL, cursor_factory=psycopg2.extras.RealDictCursor)
+        return conn
     conn = sqlite3.connect(DB_NAME)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def q(query):
+    """SQLite'taki '?' yer tutucularını PostgreSQL için '%s' yapar."""
+    return query.replace("?", "%s") if USE_POSTGRES else query
 
 
 def init_db():
     conn = get_db()
     c = conn.cursor()
 
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT UNIQUE NOT NULL,
-            password_hash TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS posts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL,
-            content TEXT NOT NULL,
-            post_type TEXT DEFAULT 'post',
-            media_url TEXT DEFAULT '',
-            likes INTEGER DEFAULT 0,
-            saves INTEGER DEFAULT 0,
-            shares INTEGER DEFAULT 0,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS comments (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            post_id INTEGER NOT NULL,
-            username TEXT NOT NULL,
-            text TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (post_id) REFERENCES posts (id)
-        )
-    """)
-
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS groups_table (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            name TEXT UNIQUE NOT NULL,
-            creator TEXT NOT NULL,
-            description TEXT NOT NULL,
-            is_online INTEGER DEFAULT 1,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS group_members (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            group_id INTEGER NOT NULL,
-            username TEXT NOT NULL,
-            UNIQUE(group_id, username)
-        )
-    """)
-
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS group_messages (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            group_id INTEGER NOT NULL,
-            username TEXT NOT NULL,
-            msg_type TEXT DEFAULT 'text',
-            content TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS notifications (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL,
-            message TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
+    if USE_POSTGRES:
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id SERIAL PRIMARY KEY,
+                username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS posts (
+                id SERIAL PRIMARY KEY,
+                username TEXT NOT NULL,
+                content TEXT NOT NULL,
+                post_type TEXT DEFAULT 'post',
+                media_url TEXT DEFAULT '',
+                likes INTEGER DEFAULT 0,
+                saves INTEGER DEFAULT 0,
+                shares INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS comments (
+                id SERIAL PRIMARY KEY,
+                post_id INTEGER NOT NULL REFERENCES posts (id),
+                username TEXT NOT NULL,
+                text TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS groups_table (
+                id SERIAL PRIMARY KEY,
+                name TEXT UNIQUE NOT NULL,
+                creator TEXT NOT NULL,
+                description TEXT NOT NULL,
+                is_online INTEGER DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS group_members (
+                id SERIAL PRIMARY KEY,
+                group_id INTEGER NOT NULL,
+                username TEXT NOT NULL,
+                UNIQUE(group_id, username)
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS group_messages (
+                id SERIAL PRIMARY KEY,
+                group_id INTEGER NOT NULL,
+                username TEXT NOT NULL,
+                msg_type TEXT DEFAULT 'text',
+                content TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS notifications (
+                id SERIAL PRIMARY KEY,
+                username TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+    else:
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS posts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL,
+                content TEXT NOT NULL,
+                post_type TEXT DEFAULT 'post',
+                media_url TEXT DEFAULT '',
+                likes INTEGER DEFAULT 0,
+                saves INTEGER DEFAULT 0,
+                shares INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS comments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                post_id INTEGER NOT NULL,
+                username TEXT NOT NULL,
+                text TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (post_id) REFERENCES posts (id)
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS groups_table (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT UNIQUE NOT NULL,
+                creator TEXT NOT NULL,
+                description TEXT NOT NULL,
+                is_online INTEGER DEFAULT 1,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS group_members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                username TEXT NOT NULL,
+                UNIQUE(group_id, username)
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS group_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                username TEXT NOT NULL,
+                msg_type TEXT DEFAULT 'text',
+                content TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
 
     # Eğer hiç grup yoksa örnek 2 aktif grup ekle
-    c.execute("SELECT COUNT(*) FROM groups_table")
-    if c.fetchone()[0] == 0:
+    c.execute("SELECT COUNT(*) AS cnt FROM groups_table")
+    row = c.fetchone()
+    count = row["cnt"] if USE_POSTGRES else row[0]
+    if count == 0:
         c.execute(
-            "INSERT INTO groups_table (name, creator, description, is_online) VALUES (?, ?, ?, 1)",
+            q("INSERT INTO groups_table (name, creator, description, is_online) VALUES (?, ?, ?, 1)"),
             ("SimpleTalk Sohbet", "Kurucu", "Herkesin buluşup sohbet ettiği ana topluluk grubu.")
         )
         c.execute(
-            "INSERT INTO groups_table (name, creator, description, is_online) VALUES (?, ?, ?, 1)",
+            q("INSERT INTO groups_table (name, creator, description, is_online) VALUES (?, ?, ?, 1)"),
             ("Kod ve Teknoloji", "Admin", "HTML, CSS, JS, Python ve oyun geliştirme paylaşımları.")
         )
 
@@ -122,7 +205,8 @@ init_db()
 
 def add_notification(username, message):
     conn = get_db()
-    conn.execute("INSERT INTO notifications (username, message) VALUES (?, ?)", (username, message))
+    c = conn.cursor()
+    c.execute(q("INSERT INTO notifications (username, message) VALUES (?, ?)"), (username, message))
     conn.commit()
     conn.close()
 
@@ -152,10 +236,11 @@ def register():
     if not username or not password:
         return jsonify({"success": False, "message": "Kullanıcı adı ve şifre gerekli."}), 400
 
+    conn = get_db()
     try:
-        conn = get_db()
-        conn.execute(
-            "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+        c = conn.cursor()
+        c.execute(
+            q("INSERT INTO users (username, password_hash) VALUES (?, ?)"),
             (username, generate_password_hash(password))
         )
         conn.commit()
@@ -163,7 +248,9 @@ def register():
         session["username"] = username
         add_notification(username, f"SimpleTalk'a hoş geldin, {username}! 🎉")
         return jsonify({"success": True, "username": username})
-    except sqlite3.IntegrityError:
+    except Exception:
+        conn.rollback()
+        conn.close()
         return jsonify({"success": False, "message": "Bu kullanıcı adı zaten alınmış."}), 409
 
 
@@ -174,7 +261,9 @@ def login():
     password = data.get("password") or ""
 
     conn = get_db()
-    user = conn.execute("SELECT password_hash FROM users WHERE username = ?", (username,)).fetchone()
+    c = conn.cursor()
+    c.execute(q("SELECT password_hash FROM users WHERE username = ?"), (username,))
+    user = c.fetchone()
     conn.close()
 
     if user and check_password_hash(user["password_hash"], password):
@@ -194,16 +283,17 @@ def logout():
 def get_posts():
     post_type = request.args.get("type", "post")
     conn = get_db()
-    rows = conn.execute(
-        "SELECT * FROM posts WHERE post_type = ? ORDER BY id DESC", (post_type,)
-    ).fetchall()
+    c = conn.cursor()
+    c.execute(q("SELECT * FROM posts WHERE post_type = ? ORDER BY id DESC"), (post_type,))
+    rows = c.fetchall()
 
     result = []
     for r in rows:
-        comments = conn.execute(
-            "SELECT username, text, created_at FROM comments WHERE post_id = ? ORDER BY id ASC",
+        c.execute(
+            q("SELECT username, text, created_at FROM comments WHERE post_id = ? ORDER BY id ASC"),
             (r["id"],)
-        ).fetchall()
+        )
+        comments = c.fetchall()
         result.append({
             "id": r["id"],
             "username": r["username"],
@@ -213,8 +303,11 @@ def get_posts():
             "likes": r["likes"],
             "saves": r["saves"],
             "shares": r["shares"],
-            "created_at": r["created_at"],
-            "comments": [dict(c) for c in comments]
+            "created_at": str(r["created_at"]),
+            "comments": [
+                {"username": cm["username"], "text": cm["text"], "created_at": str(cm["created_at"])}
+                for cm in comments
+            ]
         })
     conn.close()
     return jsonify(result)
@@ -244,11 +337,20 @@ def create_post():
         return jsonify({"success": False, "message": "İçerik veya medya gerekli."}), 400
 
     conn = get_db()
-    cur = conn.execute(
-        "INSERT INTO posts (username, content, post_type, media_url) VALUES (?, ?, ?, ?)",
-        (username, content, post_type, media_url)
-    )
-    post_id = cur.lastrowid
+    c = conn.cursor()
+    if USE_POSTGRES:
+        c.execute(
+            "INSERT INTO posts (username, content, post_type, media_url) VALUES (%s, %s, %s, %s) RETURNING id",
+            (username, content, post_type, media_url)
+        )
+        post_id = c.fetchone()["id"]
+    else:
+        c.execute(
+            "INSERT INTO posts (username, content, post_type, media_url) VALUES (?, ?, ?, ?)",
+            (username, content, post_type, media_url)
+        )
+        post_id = c.lastrowid
+
     conn.commit()
     conn.close()
 
@@ -261,18 +363,20 @@ def post_action(post_id):
     data = request.get_json()
     action = data.get("action")  # like, save, share
     conn = get_db()
+    c = conn.cursor()
 
     if action == "like":
-        conn.execute("UPDATE posts SET likes = likes + 1 WHERE id = ?", (post_id,))
+        c.execute(q("UPDATE posts SET likes = likes + 1 WHERE id = ?"), (post_id,))
     elif action == "save":
-        conn.execute("UPDATE posts SET saves = saves + 1 WHERE id = ?", (post_id,))
+        c.execute(q("UPDATE posts SET saves = saves + 1 WHERE id = ?"), (post_id,))
     elif action == "share":
-        conn.execute("UPDATE posts SET shares = shares + 1 WHERE id = ?", (post_id,))
+        c.execute(q("UPDATE posts SET shares = shares + 1 WHERE id = ?"), (post_id,))
     else:
         conn.close()
         return jsonify({"success": False}), 400
 
-    row = conn.execute("SELECT likes, saves, shares, username FROM posts WHERE id = ?", (post_id,)).fetchone()
+    c.execute(q("SELECT likes, saves, shares, username FROM posts WHERE id = ?"), (post_id,))
+    row = c.fetchone()
     conn.commit()
     conn.close()
 
@@ -294,8 +398,9 @@ def add_comment(post_id):
         return jsonify({"success": False, "message": "Yorum boş olamaz."}), 400
 
     conn = get_db()
-    conn.execute(
-        "INSERT INTO comments (post_id, username, text) VALUES (?, ?, ?)",
+    c = conn.cursor()
+    c.execute(
+        q("INSERT INTO comments (post_id, username, text) VALUES (?, ?, ?)"),
         (post_id, username, text)
     )
     conn.commit()
@@ -308,13 +413,20 @@ def add_comment(post_id):
 def get_groups():
     username = session.get("username", "Misafir")
     conn = get_db()
-    rows = conn.execute("SELECT * FROM groups_table ORDER BY id DESC").fetchall()
+    c = conn.cursor()
+    c.execute("SELECT * FROM groups_table ORDER BY id DESC")
+    rows = c.fetchall()
     groups = []
     for r in rows:
-        count = conn.execute("SELECT COUNT(*) FROM group_members WHERE group_id = ?", (r["id"],)).fetchone()[0]
-        joined = conn.execute(
-            "SELECT 1 FROM group_members WHERE group_id = ? AND username = ?", (r["id"], username)
-        ).fetchone() is not None
+        c.execute(q("SELECT COUNT(*) AS cnt FROM group_members WHERE group_id = ?"), (r["id"],))
+        cnt_row = c.fetchone()
+        count = cnt_row["cnt"] if USE_POSTGRES else cnt_row[0]
+
+        c.execute(
+            q("SELECT 1 FROM group_members WHERE group_id = ? AND username = ?"),
+            (r["id"], username)
+        )
+        joined = c.fetchone() is not None
         groups.append({
             "id": r["id"],
             "name": r["name"],
@@ -338,19 +450,36 @@ def create_group():
     if not name or not creator or not description:
         return jsonify({"success": False, "message": "Grup adı, kurucu ve açıklama zorunludur."}), 400
 
+    conn = get_db()
     try:
-        conn = get_db()
-        cur = conn.execute(
-            "INSERT INTO groups_table (name, creator, description, is_online) VALUES (?, ?, ?, 1)",
-            (name, creator, description)
-        )
-        group_id = cur.lastrowid
-        conn.execute("INSERT OR IGNORE INTO group_members (group_id, username) VALUES (?, ?)", (group_id, creator))
+        c = conn.cursor()
+        if USE_POSTGRES:
+            c.execute(
+                "INSERT INTO groups_table (name, creator, description, is_online) VALUES (%s, %s, %s, 1) RETURNING id",
+                (name, creator, description)
+            )
+            group_id = c.fetchone()["id"]
+            c.execute(
+                "INSERT INTO group_members (group_id, username) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                (group_id, creator)
+            )
+        else:
+            c.execute(
+                "INSERT INTO groups_table (name, creator, description, is_online) VALUES (?, ?, ?, 1)",
+                (name, creator, description)
+            )
+            group_id = c.lastrowid
+            c.execute(
+                "INSERT OR IGNORE INTO group_members (group_id, username) VALUES (?, ?)",
+                (group_id, creator)
+            )
         conn.commit()
         conn.close()
         add_notification(creator, f"'{name}' grubunu oluşturdun! 👥")
         return jsonify({"success": True, "id": group_id})
-    except sqlite3.IntegrityError:
+    except Exception:
+        conn.rollback()
+        conn.close()
         return jsonify({"success": False, "message": "Bu isimde bir grup zaten var."}), 409
 
 
@@ -358,7 +487,17 @@ def create_group():
 def join_group(group_id):
     username = session.get("username", "Misafir")
     conn = get_db()
-    conn.execute("INSERT OR IGNORE INTO group_members (group_id, username) VALUES (?, ?)", (group_id, username))
+    c = conn.cursor()
+    if USE_POSTGRES:
+        c.execute(
+            "INSERT INTO group_members (group_id, username) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (group_id, username)
+        )
+    else:
+        c.execute(
+            "INSERT OR IGNORE INTO group_members (group_id, username) VALUES (?, ?)",
+            (group_id, username)
+        )
     conn.commit()
     conn.close()
     return jsonify({"success": True})
@@ -367,9 +506,9 @@ def join_group(group_id):
 @app.route("/api/groups/<int:group_id>/messages", methods=["GET"])
 def get_messages(group_id):
     conn = get_db()
-    rows = conn.execute(
-        "SELECT * FROM group_messages WHERE group_id = ? ORDER BY id ASC", (group_id,)
-    ).fetchall()
+    c = conn.cursor()
+    c.execute(q("SELECT * FROM group_messages WHERE group_id = ? ORDER BY id ASC"), (group_id,))
+    rows = c.fetchall()
     conn.close()
     return jsonify([dict(r) for r in rows])
 
@@ -402,8 +541,9 @@ def send_message(group_id):
         return jsonify({"success": False}), 400
 
     conn = get_db()
-    conn.execute(
-        "INSERT INTO group_messages (group_id, username, msg_type, content) VALUES (?, ?, ?, ?)",
+    c = conn.cursor()
+    c.execute(
+        q("INSERT INTO group_messages (group_id, username, msg_type, content) VALUES (?, ?, ?, ?)"),
         (group_id, username, msg_type, content)
     )
     conn.commit()
@@ -415,7 +555,9 @@ def send_message(group_id):
 @app.route("/api/notifications", methods=["GET"])
 def get_notifications():
     conn = get_db()
-    rows = conn.execute("SELECT * FROM notifications ORDER BY id DESC LIMIT 15").fetchall()
+    c = conn.cursor()
+    c.execute("SELECT * FROM notifications ORDER BY id DESC LIMIT 15")
+    rows = c.fetchall()
     conn.close()
     return jsonify([dict(r) for r in rows])
 
