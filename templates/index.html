@@ -56,6 +56,7 @@
             </div>
             <p id="account-bio-display" class="muted small bio-preview"></p>
             <button id="open-profile-btn" class="btn btn-outline full-width" style="margin-bottom:6px;">👤 Profili Düzenle</button>
+            <button id="share-account-btn" class="btn btn-outline full-width" style="margin-bottom:6px;">📤 Hesabımı Paylaş</button>
             <button id="logout-btn" class="btn btn-danger full-width">Çıkış Yap</button>
         </div>
     </div>
@@ -258,6 +259,25 @@
             </div>
 
             <button id="save-settings-btn" class="btn btn-primary full-width" style="margin-top:14px;">Ayarları Kaydet ✅</button>
+        </div>
+    </div>
+
+    <!-- PAYLAŞIM MODAL (Faz 2) -->
+    <div id="share-modal" class="modal hidden">
+        <div class="modal-content card glass">
+            <span id="close-share-modal" class="close-btn">&times;</span>
+            <h2>📤 Paylaş</h2>
+            <p id="share-preview-text" class="muted small" style="margin:8px 0 14px;"></p>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+                <a id="share-whatsapp" href="#" target="_blank" rel="noopener" class="btn btn-outline" style="text-align:center; text-decoration:none;">💬 WhatsApp</a>
+                <a id="share-x" href="#" target="_blank" rel="noopener" class="btn btn-outline" style="text-align:center; text-decoration:none;">𝕏 Twitter</a>
+                <a id="share-telegram" href="#" target="_blank" rel="noopener" class="btn btn-outline" style="text-align:center; text-decoration:none;">✈️ Telegram</a>
+                <a id="share-facebook" href="#" target="_blank" rel="noopener" class="btn btn-outline" style="text-align:center; text-decoration:none;">📘 Facebook</a>
+            </div>
+
+            <button id="share-instagram-btn" class="btn btn-outline full-width" style="margin-bottom:8px;">📸 Instagram'da Paylaş (Linki Kopyala)</button>
+            <button id="copy-share-link-btn" class="btn btn-primary full-width">🔗 Linki Kopyala</button>
         </div>
     </div>
 
