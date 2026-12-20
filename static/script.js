@@ -756,6 +756,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 bodyHtml = `<strong>@${m.username}</strong><img src="${m.content}">`;
             } else if (m.msg_type === "video") {
                 bodyHtml = `<strong>@${m.username}</strong><video src="${m.content}" controls></video>`;
+            } else if (m.msg_type === "audio" || String(m.content || "").startsWith("data:audio/")) {
+                bodyHtml = `<strong>@${m.username}</strong><audio src="${m.content}" controls></audio>`;
             } else {
                 bodyHtml = `<strong>@${m.username}:</strong> ${m.content}`;
             }
@@ -880,6 +882,104 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("chat-box")?.classList.add("hidden");
         stopAutoRefresh();
         activeGroupId = null;
+    });
+
+    // --- GERÇEK SESLİ MESAJ (MediaRecorder -> Base64 Audio) ---
+    const voiceBtn = document.getElementById("voice-record-btn");
+    const voiceTimerEl = document.getElementById("voice-timer");
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let recordSeconds = 0;
+    let recordTimerInterval = null;
+
+    function formatRecTime(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, "0");
+        const s = String(sec % 60).padStart(2, "0");
+        return `${m}:${s}`;
+    }
+
+    function stopVoiceTimer() {
+        if (recordTimerInterval) {
+            clearInterval(recordTimerInterval);
+            recordTimerInterval = null;
+        }
+        recordSeconds = 0;
+        if (voiceTimerEl) {
+            voiceTimerEl.textContent = "00:00";
+            voiceTimerEl.classList.add("hidden");
+        }
+        voiceBtn?.classList.remove("voice-recording");
+    }
+
+    voiceBtn?.addEventListener("click", async () => {
+        if (!activeGroupId) {
+            return showToast("Önce bir grup sohbeti açmalısın.");
+        }
+
+        if (mediaRecorder && mediaRecorder.state === "recording") {
+            mediaRecorder.stop();
+            return;
+        }
+
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+            return showToast("Bu tarayıcı sesli mesaj kaydını desteklemiyor.");
+        }
+
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            audioChunks = [];
+            mediaRecorder = new MediaRecorder(stream);
+
+            mediaRecorder.ondataavailable = (ev) => {
+                if (ev.data && ev.data.size > 0) audioChunks.push(ev.data);
+            };
+
+            mediaRecorder.onstop = async () => {
+                stream.getTracks().forEach(t => t.stop());
+                stopVoiceTimer();
+
+                const mimeType = mediaRecorder?.mimeType || "audio/webm";
+                const blob = new Blob(audioChunks, { type: mimeType });
+                audioChunks = [];
+                if (blob.size < 200) return showToast("Kayıt çok kısa veya boştu.");
+
+                const reader = new FileReader();
+                reader.onloadend = async () => {
+                    const base64Audio = reader.result;
+                    if (!base64Audio || !activeGroupId) return;
+                    await fetch(`/api/groups/${activeGroupId}/messages`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ content: base64Audio, msg_type: "audio" })
+                    });
+                    playSound("msg");
+                    showToast("Sesli mesaj gönderildi 🎙️");
+                    loadMessages(activeGroupId, false);
+                };
+                reader.readAsDataURL(blob);
+            };
+
+            mediaRecorder.start();
+            recordSeconds = 0;
+            if (voiceTimerEl) {
+                voiceTimerEl.textContent = "00:00";
+                voiceTimerEl.classList.remove("hidden");
+            }
+            voiceBtn.classList.add("voice-recording");
+            playSound("click");
+            showToast("Kayıt başladı, göndermek için tekrar 🎙️'ye bas.");
+
+            recordTimerInterval = setInterval(() => {
+                recordSeconds += 1;
+                if (voiceTimerEl) voiceTimerEl.textContent = formatRecTime(recordSeconds);
+                if (recordSeconds >= 120 && mediaRecorder?.state === "recording") {
+                    mediaRecorder.stop();
+                }
+            }, 1000);
+        } catch {
+            stopVoiceTimer();
+            showToast("Mikrofon izni verilmedi veya erişilemedi.");
+        }
     });
 
     // --- 6B. EMOJİ SEÇİCİ ---
