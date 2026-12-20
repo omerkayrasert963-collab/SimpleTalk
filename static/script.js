@@ -825,9 +825,21 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // --- 6C. SİTE İÇİ GIF ARAMA (GIPHY API) ---
+    // --- 6C. SİTE İÇİ GIF ARAMA (GIPHY API - Maks Limit 50 + Daha Fazla Göster) ---
     const gifPicker = document.getElementById("gif-picker");
     const gifResults = document.getElementById("gif-results");
+    let gifOffset = 0;
+    let currentGifQuery = "";
+    const GIF_LIMIT = 50;
+
+    // "Daha Fazla Göster" butonunu dinamik olarak oluştur
+    const loadMoreGifsBtn = document.createElement("button");
+    loadMoreGifsBtn.type = "button";
+    loadMoreGifsBtn.className = "btn btn-outline btn-sm full-width hidden";
+    loadMoreGifsBtn.style.marginTop = "8px";
+    loadMoreGifsBtn.textContent = "Daha Fazla Göster (+50 GIF)";
+    gifPicker.appendChild(loadMoreGifsBtn);
+
     document.getElementById("gif-toggle-btn").addEventListener("click", () => {
         playSound("click");
         gifPicker.classList.toggle("hidden");
@@ -837,17 +849,35 @@ document.addEventListener("DOMContentLoaded", () => {
         gifPicker.classList.add("hidden");
     });
 
-    async function searchGifs() {
-        const q = document.getElementById("gif-search-input").value.trim() || "funny";
-        gifResults.innerHTML = `<p class="muted small">GIF'ler aranıyor...</p>`;
+    async function searchGifs(isLoadMore = false) {
+        if (!isLoadMore) {
+            currentGifQuery = document.getElementById("gif-search-input").value.trim() || "funny";
+            gifOffset = 0;
+            gifResults.innerHTML = `<p class="muted small">GIF'ler aranıyor...</p>`;
+            loadMoreGifsBtn.classList.add("hidden");
+        } else {
+            loadMoreGifsBtn.textContent = "Yükleniyor...";
+            loadMoreGifsBtn.disabled = true;
+        }
+
         try {
-            const res = await fetch(`https://api.giphy.com/v1/gifs/search?api_key=v3myyw0ZRt9u1xfK0IMsK0NfkjHgWwqB&q=${encodeURIComponent(q)}&limit=30&rating=pg-13`);
+            const res = await fetch(`https://api.giphy.com/v1/gifs/search?api_key=v3myyw0ZRt9u1xfK0IMsK0NfkjHgWwqB&q=${encodeURIComponent(currentGifQuery)}&limit=${GIF_LIMIT}&offset=${gifOffset}&rating=pg-13`);
             const data = await res.json();
-            gifResults.innerHTML = "";
+
+            if (!isLoadMore) {
+                gifResults.innerHTML = "";
+            }
+
             if (!data.data || data.data.length === 0) {
-                gifResults.innerHTML = `<p class="muted small">Sonuç bulunamadı.</p>`;
+                if (!isLoadMore) {
+                    gifResults.innerHTML = `<p class="muted small">Sonuç bulunamadı.</p>`;
+                } else {
+                    showToast("Başka GIF kalmadı.");
+                }
+                loadMoreGifsBtn.classList.add("hidden");
                 return;
             }
+
             data.data.forEach(item => {
                 const url = item.images?.fixed_height_small?.url || item.images?.original?.url;
                 if (!url) return;
@@ -868,18 +898,35 @@ document.addEventListener("DOMContentLoaded", () => {
                 });
                 gifResults.appendChild(img);
             });
+
+            // Sonraki sayfa için offset'i artır
+            gifOffset += data.data.length;
+
+            // Eğer gelen sayı limite eşitse daha fazla GIF olabilir
+            if (data.data.length === GIF_LIMIT) {
+                loadMoreGifsBtn.classList.remove("hidden");
+            } else {
+                loadMoreGifsBtn.classList.add("hidden");
+            }
         } catch (err) {
-            gifResults.innerHTML = `<p class="muted small">GIF yüklenemedi. Dosya ekleme (📎) ile gönderebilirsin.</p>`;
+            if (!isLoadMore) {
+                gifResults.innerHTML = `<p class="muted small">GIF yüklenemedi. Dosya ekleme (📎) ile gönderebilirsin.</p>`;
+            }
+            loadMoreGifsBtn.classList.add("hidden");
+        } finally {
+            loadMoreGifsBtn.textContent = "Daha Fazla Göster (+50 GIF)";
+            loadMoreGifsBtn.disabled = false;
         }
     }
 
-    document.getElementById("gif-search-btn").addEventListener("click", searchGifs);
+    document.getElementById("gif-search-btn").addEventListener("click", () => searchGifs(false));
     document.getElementById("gif-search-input").addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
             e.preventDefault();
-            searchGifs();
+            searchGifs(false);
         }
     });
+    loadMoreGifsBtn.addEventListener("click", () => searchGifs(true));
 
     // --- 7. BİLDİRİMLER ---
     document.getElementById("notif-btn").addEventListener("click", async () => {
