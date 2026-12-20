@@ -673,6 +673,50 @@ body {
 @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes pulseTyping { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
 
+/* --- FAZ 4: ANİMASYONLAR VE EFEKTLER --- */
+@keyframes stFadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes stFloatHeart {
+    0%   { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -60px) scale(1.6); }
+}
+
+.tab-content:not(.hidden),
+.card {
+    animation: stFadeUp 0.28s ease both;
+}
+
+.card:hover {
+    transform: translateY(-2px);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btn, .action-btn, .icon-btn, .nav-tab {
+    transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.btn:active, .action-btn:active, .icon-btn:active {
+    transform: scale(0.95);
+}
+
+.floating-heart {
+    position: fixed;
+    pointer-events: none;
+    font-size: 22px;
+    z-index: 9999;
+    animation: stFloatHeart 0.8s ease-out forwards;
+}
+
+body.no-animations *,
+body.no-animations *::before,
+body.no-animations *::after {
+    animation: none !important;
+    transition: none !important;
+}
+
 /* --- 11. MOBİL UYUM --- */
 img, video { max-width: 100%; height: auto; }
 
