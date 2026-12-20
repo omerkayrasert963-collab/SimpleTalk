@@ -125,24 +125,15 @@
 
                 <div id="chat-messages" class="chat-messages"></div>
 
-                <!-- EMOJİ SEÇİCİ PANELİ -->
-                <div id="emoji-picker" class="emoji-picker glass hidden">
-                    <button type="button" class="emoji-item">😀</button>
-                    <button type="button" class="emoji-item">😂</button>
-                    <button type="button" class="emoji-item">😍</button>
-                    <button type="button" class="emoji-item">🥳</button>
-                    <button type="button" class="emoji-item">😎</button>
-                    <button type="button" class="emoji-item">🔥</button>
-                    <button type="button" class="emoji-item">❤️</button>
-                    <button type="button" class="emoji-item">👍</button>
-                    <button type="button" class="emoji-item">👏</button>
-                    <button type="button" class="emoji-item">🎉</button>
-                    <button type="button" class="emoji-item">😢</button>
-                    <button type="button" class="emoji-item">😮</button>
-                    <button type="button" class="emoji-item">🤔</button>
-                    <button type="button" class="emoji-item">💯</button>
-                    <button type="button" class="emoji-item">✨</button>
-                    <button type="button" class="emoji-item">🙏</button>
+                <!-- EMOJİ SEÇİCİ PANELİ (static/emojis.json + Türkçe/İngilizce Arama) -->
+                <div id="emoji-picker" class="emoji-picker glass hidden" style="padding: 10px; max-height: 260px; display: flex; flex-direction: column; gap: 8px;">
+                    <div class="gif-search-row">
+                        <input type="text" id="emoji-search-input" class="input-field" placeholder="Emoji ara (ör: kedi, kalp, cat, fire)..." style="margin:0;">
+                        <button type="button" id="close-emoji-picker" class="icon-btn">✕</button>
+                    </div>
+                    <div id="emoji-results" style="display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; overflow-y: auto; max-height: 190px; padding-right: 4px;">
+                        <p class="muted small" style="grid-column: 1 / -1;">Emojiler yükleniyor...</p>
+                    </div>
                 </div>
 
                 <!-- SİTE İÇİ GIF ARAMA PANELİ -->
