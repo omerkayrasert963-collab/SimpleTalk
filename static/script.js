@@ -521,8 +521,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
                 if (act === "share") {
                     span.textContent = data.shares;
-                    navigator.clipboard?.writeText(window.location.href);
-                    showToast("Paylaşım linki kopyalandı! 🔗");
                 }
             }
         }
@@ -1149,6 +1147,103 @@ document.addEventListener("DOMContentLoaded", () => {
             loadSavedItems();
         }
     });
+
+    // --- 10. FAZ 2: GERÇEK PAYLAŞIM MENÜSÜ ---
+    const shareModal = document.getElementById("share-modal");
+    const sharePreviewText = document.getElementById("share-preview-text");
+    let currentShareUrl = window.location.href;
+    let currentShareText = "SimpleTalk'ta bu içeriğe göz at!";
+
+    function openShareModal(text, url) {
+        currentShareText = text || "SimpleTalk'ta bu içeriğe göz at!";
+        currentShareUrl = url || window.location.href;
+
+        const fullMsg = `${currentShareText} ${currentShareUrl}`;
+        const encText = encodeURIComponent(currentShareText);
+        const encUrl = encodeURIComponent(currentShareUrl);
+        const encFull = encodeURIComponent(fullMsg);
+
+        if (sharePreviewText) sharePreviewText.textContent = currentShareText;
+        document.getElementById("share-whatsapp").href = `https://wa.me/?text=${encFull}`;
+        document.getElementById("share-x").href = `https://twitter.com/intent/tweet?text=${encText}&url=${encUrl}`;
+        document.getElementById("share-telegram").href = `https://t.me/share/url?url=${encUrl}&text=${encText}`;
+        document.getElementById("share-facebook").href = `https://www.facebook.com/sharer/sharer.php?u=${encUrl}`;
+
+        shareModal.classList.remove("hidden");
+        playSound("click");
+    }
+
+    document.getElementById("close-share-modal")?.addEventListener("click", () => {
+        shareModal.classList.add("hidden");
+    });
+
+    document.getElementById("copy-share-link-btn")?.addEventListener("click", async () => {
+        try {
+            await navigator.clipboard.writeText(`${currentShareText} ${currentShareUrl}`);
+            playSound("notif");
+            showToast("Paylaşım linki kopyalandı! 🔗");
+        } catch {
+            showToast("Link kopyalanamadı, adres çubuğundan kopyalayabilirsin.");
+        }
+    });
+
+    document.getElementById("share-instagram-btn")?.addEventListener("click", async () => {
+        try {
+            await navigator.clipboard.writeText(`${currentShareText} ${currentShareUrl}`);
+            showToast("Link kopyalandı! Instagram açılıyor, hikayende veya DM'de yapıştırabilirsin 📸");
+        } catch {}
+        window.open("https://www.instagram.com/", "_blank", "noopener");
+    });
+
+    document.getElementById("share-account-btn")?.addEventListener("click", () => {
+        accountMenu.classList.add("hidden");
+        const label = currentUser ? `SimpleTalk'ta @${currentUser} profilime göz at!` : "SimpleTalk'a katıl!";
+        openShareModal(label, window.location.origin);
+    });
+
+    document.body.addEventListener("click", (e) => {
+        const shareBtn = e.target.closest("[data-act='share']");
+        if (shareBtn) {
+            const card = shareBtn.closest("article");
+            const author = card?.querySelector("strong")?.textContent || "SimpleTalk";
+            const snippet = card?.querySelector("p")?.textContent?.slice(0, 80) || "";
+            const url = `${window.location.origin}/#post-${shareBtn.dataset.id}`;
+            openShareModal(`${author}: "${snippet}"`, url);
+        }
+    });
+
+    // --- 11. FAZ 2: VİDEOYU TAM EKRAN YAPMA (Buton + Çift Tık) ---
+    function toggleVideoFullscreen(video) {
+        if (!video) return;
+        if (document.fullscreenElement) {
+            document.exitFullscreen?.();
+        } else if (video.requestFullscreen) {
+            video.requestFullscreen();
+        } else if (video.webkitEnterFullscreen) {
+            video.webkitEnterFullscreen();
+        }
+    }
+
+    function enhanceVideos() {
+        document.querySelectorAll("video.post-media-preview").forEach(video => {
+            if (video.dataset.fsReady) return;
+            video.dataset.fsReady = "1";
+
+            video.addEventListener("dblclick", () => toggleVideoFullscreen(video));
+
+            const fsBtn = document.createElement("button");
+            fsBtn.type = "button";
+            fsBtn.className = "btn btn-outline btn-sm";
+            fsBtn.style.marginTop = "6px";
+            fsBtn.textContent = "⛶ Tam Ekran";
+            fsBtn.addEventListener("click", () => toggleVideoFullscreen(video));
+            video.insertAdjacentElement("afterend", fsBtn);
+        });
+    }
+
+    const videoObserver = new MutationObserver(() => enhanceVideos());
+    videoObserver.observe(document.body, { childList: true, subtree: true });
+    enhanceVideos();
 
     // --- Başlangıç ---
     checkMe();
