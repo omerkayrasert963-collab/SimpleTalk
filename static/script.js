@@ -1421,11 +1421,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const chatBoxEl = document.getElementById("chat-messages");
     if (chatBoxEl) {
-        const chatObserver = new MutationObserver(() => enhanceChatMessages());
+        const chatObserver = new MutationObserver((mutations) => {
+            enhanceChatMessages();
+            if (!getSettings().animations) return;
+            mutations.forEach(m => {
+                m.addedNodes.forEach(node => {
+                    if (node.nodeType === 1 && node.classList?.contains("chat-msg")) {
+                        node.classList.add("highlight-msg");
+                        setTimeout(() => node.classList.remove("highlight-msg"), 900);
+                    }
+                });
+            });
+        });
         chatObserver.observe(chatBoxEl, { childList: true });
     }
 
-    // --- 13. FAZ 4: ANİMASYONLAR & UÇUŞAN KALP EFEKTİ ---
+    // --- 13. FAZ 4: ANİMASYON İYİLEŞTİRMELERİ & UÇUŞAN KALP EFEKTİ ---
     function syncAnimationClass() {
         const s = getSettings();
         document.body.classList.toggle("no-animations", !s.animations);
@@ -1436,6 +1447,14 @@ document.addEventListener("DOMContentLoaded", () => {
         setTimeout(syncAnimationClass, 50);
     });
 
+    function pulseButton(el) {
+        if (!el || !getSettings().animations) return;
+        el.classList.remove("pulse-once");
+        void el.offsetWidth;
+        el.classList.add("pulse-once");
+        setTimeout(() => el.classList.remove("pulse-once"), 380);
+    }
+
     function spawnFloatingHeart(x, y, emoji = "❤️") {
         if (!getSettings().animations) return;
         const el = document.createElement("span");
@@ -1444,22 +1463,25 @@ document.addEventListener("DOMContentLoaded", () => {
         el.style.left = `${x}px`;
         el.style.top = `${y}px`;
         document.body.appendChild(el);
-        setTimeout(() => el.remove(), 800);
+        setTimeout(() => el.remove(), 820);
     }
 
     document.body.addEventListener("click", (e) => {
         const likeBtn = e.target.closest("[data-act='like']");
         if (likeBtn) {
+            pulseButton(likeBtn);
             const rect = likeBtn.getBoundingClientRect();
             spawnFloatingHeart(rect.left + rect.width / 2, rect.top, "❤️");
         }
         const saveBtn = e.target.closest("[data-act='save']");
         if (saveBtn) {
+            pulseButton(saveBtn);
             const rect = saveBtn.getBoundingClientRect();
             spawnFloatingHeart(rect.left + rect.width / 2, rect.top, "🔖");
         }
         const reactBtn = e.target.closest(".react-msg-btn");
         if (reactBtn) {
+            pulseButton(reactBtn);
             const rect = reactBtn.getBoundingClientRect();
             spawnFloatingHeart(rect.left + rect.width / 2, rect.top, reactBtn.dataset.emoji || "❤️");
         }
