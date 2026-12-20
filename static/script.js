@@ -809,15 +809,72 @@ document.addEventListener("DOMContentLoaded", () => {
         activeGroupId = null;
     });
 
-    // --- 6B. EMOJİ SEÇİCİ ---
+    // --- 6B. EMOJİ SEÇİCİ (static/emojis.json + Türkçe/İngilizce Canlı Arama) ---
     const emojiPicker = document.getElementById("emoji-picker");
+    const emojiResults = document.getElementById("emoji-results");
+    const emojiSearchInput = document.getElementById("emoji-search-input");
+    let allEmojis = [];
+    let emojisLoaded = false;
+
+    async function loadAllEmojis() {
+        if (emojisLoaded) return;
+        emojiResults.innerHTML = `<p class="muted small" style="grid-column: 1 / -1;">Emojiler yükleniyor...</p>`;
+        try {
+            const res = await fetch("/static/emojis.json");
+            allEmojis = await res.json();
+            emojisLoaded = true;
+            renderEmojis(allEmojis);
+        } catch (err) {
+            emojiResults.innerHTML = `<p class="muted small" style="grid-column: 1 / -1;">Emojiler yüklenemedi.</p>`;
+        }
+    }
+
+    function renderEmojis(list) {
+        emojiResults.innerHTML = "";
+        if (!list.length) {
+            emojiResults.innerHTML = `<p class="muted small" style="grid-column: 1 / -1;">Sonuç bulunamadı.</p>`;
+            return;
+        }
+        list.forEach(item => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "emoji-item";
+            btn.textContent = item.char;
+            btn.title = item.name || "";
+            btn.style.fontSize = "22px";
+            btn.style.padding = "4px";
+            emojiResults.appendChild(btn);
+        });
+    }
+
     document.getElementById("emoji-toggle-btn").addEventListener("click", () => {
         playSound("click");
         emojiPicker.classList.toggle("hidden");
         document.getElementById("gif-picker").classList.add("hidden");
+        if (!emojiPicker.classList.contains("hidden")) {
+            loadAllEmojis();
+            emojiSearchInput.focus();
+        }
     });
 
-    emojiPicker.addEventListener("click", (e) => {
+    document.getElementById("close-emoji-picker").addEventListener("click", () => {
+        emojiPicker.classList.add("hidden");
+    });
+
+    emojiSearchInput.addEventListener("input", () => {
+        const q = emojiSearchInput.value.trim().toLowerCase();
+        if (!q) {
+            renderEmojis(allEmojis);
+            return;
+        }
+        const filtered = allEmojis.filter(item =>
+            (item.name && item.name.toLowerCase().includes(q)) ||
+            (item.category && item.category.toLowerCase().includes(q))
+        );
+        renderEmojis(filtered);
+    });
+
+    emojiResults.addEventListener("click", (e) => {
         if (e.target.classList.contains("emoji-item")) {
             chatInput.value += e.target.textContent;
             chatInput.focus();
