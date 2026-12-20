@@ -27,6 +27,9 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # Maks 50 MB
 
+# Grup bazlı yazıyor... durumunu hafızada tutar
+typing_status = {}
+
 
 def get_db():
     if USE_POSTGRES:
@@ -52,6 +55,8 @@ def init_db():
                 id SERIAL PRIMARY KEY,
                 username TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
+                avatar TEXT DEFAULT '',
+                bio TEXT DEFAULT '',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
@@ -71,7 +76,7 @@ def init_db():
         c.execute("""
             CREATE TABLE IF NOT EXISTS comments (
                 id SERIAL PRIMARY KEY,
-                post_id INTEGER NOT NULL REFERENCES posts (id),
+                post_id INTEGER NOT NULL REFERENCES posts (id) ON DELETE CASCADE,
                 username TEXT NOT NULL,
                 text TEXT NOT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -113,12 +118,17 @@ def init_db():
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        # Eski tabloda avatar / bio sütunu yoksa güvenle ekle
+        c.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar TEXT DEFAULT ''")
+        c.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT DEFAULT ''")
     else:
         c.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
+                avatar TEXT DEFAULT '',
+                bio TEXT DEFAULT '',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
@@ -142,7 +152,7 @@ def init_db():
                 username TEXT NOT NULL,
                 text TEXT NOT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (post_id) REFERENCES posts (id)
+                FOREIGN KEY (post_id) REFERENCES posts (id) ON DELETE CASCADE
             )
         """)
         c.execute("""
@@ -181,6 +191,15 @@ def init_db():
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        # Eski SQLite tablosunda avatar / bio sütunu yoksa güvenle ekle
+        for col_sql in [
+            "ALTER TABLE users ADD COLUMN avatar TEXT DEFAULT ''",
+            "ALTER TABLE users ADD COLUMN bio TEXT DEFAULT ''",
+        ]:
+            try:
+                c.execute(col_sql)
+            except Exception:
+                pass
 
     # Eğer hiç grup yoksa örnek 2 aktif grup ekle
     c.execute("SELECT COUNT(*) AS cnt FROM groups_table")
@@ -222,10 +241,45 @@ def uploaded_file(filename):
     return send_from_directory(app.config["UPLOAD_FOLDER"], filename)
 
 
-# --- OTURUM & HESAP ---
+# --- OTURUM, HESAP & PROFİL ---
 @app.route("/api/me", methods=["GET"])
 def me():
-    return jsonify({"username": session.get("username")})
+    username = session.get("username")
+    if not username:
+        return jsonify({"username": None, "avatar": "", "bio": ""})
+
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(q("SELECT avatar, bio FROM users WHERE username = ?"), (username,))
+    row = c.fetchone()
+    conn.close()
+
+    return jsonify({
+        "username": username,
+        "avatar": (row["avatar"] if row and row["avatar"] else ""),
+        "bio": (row["bio"] if row and row["bio"] else "")
+    })
+
+
+@app.route("/api/profile", methods=["POST"])
+def update_profile():
+    username = session.get("username")
+    if not username:
+        return jsonify({"success": False, "message": "Önce giriş yapmalısın."}), 401
+
+    data = request.get_json() or {}
+    bio = (data.get("bio") or "").strip()
+    avatar = data.get("avatar") or ""
+
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(
+        q("UPDATE users SET bio = ?, avatar = ? WHERE username = ?"),
+        (bio, avatar, username)
+    )
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True})
 
 
 @app.route("/api/register", methods=["POST"])
@@ -295,9 +349,14 @@ def get_posts():
             (r["id"],)
         )
         comments = c.fetchall()
+        c.execute(q("SELECT avatar FROM users WHERE username = ?"), (r["username"],))
+        u_row = c.fetchone()
+        avatar = (u_row["avatar"] if u_row and u_row["avatar"] else "")
+
         result.append({
             "id": r["id"],
             "username": r["username"],
+            "avatar": avatar,
             "content": r["content"],
             "post_type": r["post_type"],
             "media_url": r["media_url"],
@@ -358,6 +417,27 @@ def create_post():
 
     add_notification(username, f"Yeni {'Shorts/Video' if post_type == 'short' else 'gönderi'} paylaştın! 🚀")
     return jsonify({"success": True, "id": post_id})
+
+
+@app.route("/api/posts/<int:post_id>", methods=["DELETE"])
+def delete_post(post_id):
+    username = session.get("username")
+    if not username:
+        return jsonify({"success": False, "message": "Önce giriş yapmalısın."}), 401
+
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(q("SELECT username FROM posts WHERE id = ?"), (post_id,))
+    row = c.fetchone()
+    if not row or row["username"] != username:
+        conn.close()
+        return jsonify({"success": False, "message": "Bu gönderiyi silemezsin."}), 403
+
+    c.execute(q("DELETE FROM comments WHERE post_id = ?"), (post_id,))
+    c.execute(q("DELETE FROM posts WHERE id = ?"), (post_id,))
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True})
 
 
 @app.route("/api/posts/<int:post_id>/action", methods=["POST"])
@@ -485,6 +565,18 @@ def create_group():
         return jsonify({"success": False, "message": "Bu isimde bir grup zaten var."}), 409
 
 
+@app.route("/api/groups/<int:group_id>", methods=["DELETE"])
+def delete_group(group_id):
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(q("DELETE FROM group_messages WHERE group_id = ?"), (group_id,))
+    c.execute(q("DELETE FROM group_members WHERE group_id = ?"), (group_id,))
+    c.execute(q("DELETE FROM groups_table WHERE id = ?"), (group_id,))
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True})
+
+
 @app.route("/api/groups/<int:group_id>/join", methods=["POST"])
 def join_group(group_id):
     username = session.get("username", "Misafir")
@@ -503,6 +595,30 @@ def join_group(group_id):
     conn.commit()
     conn.close()
     return jsonify({"success": True})
+
+
+@app.route("/api/groups/<int:group_id>/typing", methods=["GET", "POST"])
+def group_typing(group_id):
+    user = session.get("username")
+    now = time.time()
+
+    if group_id not in typing_status:
+        typing_status[group_id] = {}
+
+    if request.method == "POST":
+        if user:
+            typing_status[group_id][user] = now
+        return jsonify({"success": True})
+
+    active_typers = [
+        u for u, ts in list(typing_status[group_id].items())
+        if now - ts < 4
+    ]
+    typing_status[group_id] = {
+        u: ts for u, ts in typing_status[group_id].items()
+        if now - ts < 4
+    }
+    return jsonify({"typing": active_typers})
 
 
 @app.route("/api/groups/<int:group_id>/messages", methods=["GET"])
@@ -551,6 +667,43 @@ def send_message(group_id):
         q("INSERT INTO group_messages (group_id, username, msg_type, content) VALUES (?, ?, ?, ?)"),
         (group_id, username, msg_type, content)
     )
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True})
+
+
+@app.route("/api/messages/<int:msg_id>", methods=["DELETE"])
+def delete_message(msg_id):
+    username = session.get("username")
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(q("SELECT username FROM group_messages WHERE id = ?"), (msg_id,))
+    row = c.fetchone()
+    if not row or (username and row["username"] != username):
+        conn.close()
+        return jsonify({"success": False}), 403
+    c.execute(q("DELETE FROM group_messages WHERE id = ?"), (msg_id,))
+    conn.commit()
+    conn.close()
+    return jsonify({"success": True})
+
+
+@app.route("/api/messages/<int:msg_id>", methods=["PUT"])
+def edit_message(msg_id):
+    username = session.get("username")
+    data = request.get_json() or {}
+    content = (data.get("content") or "").strip()
+    if not content:
+        return jsonify({"success": False}), 400
+
+    conn = get_db()
+    c = conn.cursor()
+    c.execute(q("SELECT username FROM group_messages WHERE id = ?"), (msg_id,))
+    row = c.fetchone()
+    if not row or (username and row["username"] != username):
+        conn.close()
+        return jsonify({"success": False}), 403
+    c.execute(q("UPDATE group_messages SET content = ? WHERE id = ?"), (content, msg_id))
     conn.commit()
     conn.close()
     return jsonify({"success": True})
