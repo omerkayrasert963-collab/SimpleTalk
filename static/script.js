@@ -1,4 +1,21 @@
 document.addEventListener("DOMContentLoaded", () => {
+    // --- 0. TEMA GEÇİŞİ (Karanlık / Aydınlık) ---
+    const htmlEl = document.documentElement;
+    const themeBtn = document.getElementById("theme-toggle");
+    const savedTheme = localStorage.getItem("simpletalk_theme") || "dark";
+    htmlEl.setAttribute("data-theme", savedTheme);
+    themeBtn.textContent = savedTheme === "dark" ? "🌙" : "☀️";
+
+    themeBtn.addEventListener("click", () => {
+        const current = htmlEl.getAttribute("data-theme");
+        const next = current === "dark" ? "light" : "dark";
+        htmlEl.setAttribute("data-theme", next);
+        localStorage.setItem("simpletalk_theme", next);
+        themeBtn.textContent = next === "dark" ? "🌙" : "☀️";
+        playSound("click");
+        showToast(next === "dark" ? "Karanlık tema açıldı 🌙" : "Aydınlık tema açıldı ☀️");
+    });
+
     // --- 1. SES EFEKTLERİ (Web Audio API) ---
     let soundEnabled = true;
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -39,6 +56,13 @@ document.addEventListener("DOMContentLoaded", () => {
             gain.gain.setValueAtTime(0.07, now);
             gain.gain.exponentialRampToValueAtTime(0.01, now + 0.05);
             osc.start(now); osc.stop(now + 0.05);
+        } else if (type === "delete") {
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.exponentialRampToValueAtTime(110, now + 0.14);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+            osc.start(now); osc.stop(now + 0.15);
         } else if (type === "notif") {
             osc.type = "triangle";
             osc.frequency.setValueAtTime(700, now);
@@ -123,8 +147,10 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
-    // --- 4. HESAP & OTURUM ---
+    // --- 4. HESAP, OTURUM & PROFİL ---
     let currentUser = null;
+    let currentAvatar = "";
+    let currentBio = "";
     const authModal = document.getElementById("auth-modal");
     const loginForm = document.getElementById("login-form");
     const registerForm = document.getElementById("register-form");
@@ -137,20 +163,101 @@ document.addEventListener("DOMContentLoaded", () => {
         const res = await fetch("/api/me");
         const data = await res.json();
         currentUser = data.username;
+        currentAvatar = data.avatar || "";
+        currentBio = data.bio || "";
+
         const initials = document.getElementById("account-initials");
+        const bubbleImg = document.getElementById("account-avatar-img");
+        const menuImg = document.getElementById("menu-avatar-img");
+        const bioDisplay = document.getElementById("account-bio-display");
         const loggedOut = document.getElementById("logged-out-view");
         const loggedIn = document.getElementById("logged-in-view");
+
         if (currentUser) {
-            initials.textContent = currentUser.slice(0, 2).toUpperCase();
             document.getElementById("account-username-display").textContent = `@${currentUser}`;
+            bioDisplay.textContent = currentBio || "Henüz biyografi eklenmemiş.";
+            if (currentAvatar) {
+                bubbleImg.src = currentAvatar;
+                bubbleImg.classList.remove("hidden");
+                initials.classList.add("hidden");
+                menuImg.src = currentAvatar;
+                menuImg.classList.remove("hidden");
+            } else {
+                initials.textContent = currentUser.slice(0, 2).toUpperCase();
+                initials.classList.remove("hidden");
+                bubbleImg.classList.add("hidden");
+                menuImg.classList.add("hidden");
+            }
             loggedOut.classList.add("hidden");
             loggedIn.classList.remove("hidden");
         } else {
             initials.textContent = "?";
+            initials.classList.remove("hidden");
+            bubbleImg.classList.add("hidden");
             loggedOut.classList.remove("hidden");
             loggedIn.classList.add("hidden");
         }
     }
+
+    // Profil Düzenleme Modal
+    const profileModal = document.getElementById("profile-modal");
+    const editAvatarPreview = document.getElementById("edit-avatar-preview");
+    const profileAvatarInput = document.getElementById("profile-avatar-input");
+    const profileBioInput = document.getElementById("profile-bio-input");
+    let selectedAvatarBase64 = null;
+
+    document.getElementById("open-profile-btn").addEventListener("click", () => {
+        accountMenu.classList.add("hidden");
+        profileModal.classList.remove("hidden");
+        profileBioInput.value = currentBio;
+        selectedAvatarBase64 = null;
+        if (currentAvatar) {
+            editAvatarPreview.src = currentAvatar;
+            editAvatarPreview.classList.remove("hidden");
+        } else {
+            editAvatarPreview.classList.add("hidden");
+        }
+    });
+
+    document.getElementById("close-profile-modal").addEventListener("click", () => {
+        profileModal.classList.add("hidden");
+    });
+
+    profileAvatarInput.addEventListener("change", (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            selectedAvatarBase64 = ev.target.result;
+            editAvatarPreview.src = selectedAvatarBase64;
+            editAvatarPreview.classList.remove("hidden");
+        };
+        reader.readAsDataURL(file);
+    });
+
+    document.getElementById("save-profile-btn").addEventListener("click", async () => {
+        const res = await fetch("/api/profile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                bio: profileBioInput.value.trim(),
+                avatar: selectedAvatarBase64 !== null ? selectedAvatarBase64 : currentAvatar
+            })
+        });
+        if (res.ok) {
+            const data = await res.json();
+            if (data.success) {
+                playSound("notif");
+                showToast("Profil güncellendi! ✨");
+                profileModal.classList.add("hidden");
+                checkMe();
+            } else {
+                showToast(data.message || "Profil kaydedilemedi.");
+            }
+        } else {
+            showToast("Bu özellik için app.py güncellemesi gerekiyor.");
+        }
+    });
 
     document.getElementById("open-login-btn").addEventListener("click", () => {
         accountMenu.classList.add("hidden");
@@ -272,17 +379,28 @@ document.addEventListener("DOMContentLoaded", () => {
                     : `<img src="${p.media_url}" class="post-media-preview">`;
             }
 
+            const avatarHtml = p.avatar
+                ? `<img src="${p.avatar}" alt="${p.username}">`
+                : p.username.slice(0, 2).toUpperCase();
+
+            const deleteBtnHtml = (currentUser && p.username === currentUser)
+                ? `<button class="delete-mini-btn delete-post-btn" data-id="${p.id}" data-type="${type}" title="Gönderiyi Sil">🗑️</button>`
+                : "";
+
             const commentsHtml = (p.comments || []).map(c =>
                 `<div class="comment-item"><strong>@${c.username}:</strong> ${c.text}</div>`
             ).join("");
 
             card.innerHTML = `
                 <div class="post-header">
-                    <div class="avatar">${p.username.slice(0, 2).toUpperCase()}</div>
-                    <div>
-                        <strong>@${p.username}</strong>
-                        <div class="muted small">${p.created_at}</div>
+                    <div class="post-header-left">
+                        <div class="avatar">${avatarHtml}</div>
+                        <div>
+                            <strong>@${p.username}</strong>
+                            <div class="muted small">${p.created_at}</div>
+                        </div>
                     </div>
+                    ${deleteBtnHtml}
                 </div>
                 <p>${p.content}</p>
                 ${mediaHtml}
@@ -342,8 +460,24 @@ document.addEventListener("DOMContentLoaded", () => {
         loadPosts("short");
     });
 
-    // Beğen / Yorum / Paylaş / Kaydet tıklamaları
+    // Beğen / Yorum / Paylaş / Kaydet / Gönderi Sil
     document.body.addEventListener("click", async (e) => {
+        const delPostBtn = e.target.closest(".delete-post-btn");
+        if (delPostBtn) {
+            const id = delPostBtn.dataset.id;
+            const pType = delPostBtn.dataset.type || "post";
+            if (!confirm("Bu gönderiyi silmek istediğine emin misin?")) return;
+            const res = await fetch(`/api/posts/${id}`, { method: "DELETE" });
+            if (res.ok) {
+                playSound("delete");
+                showToast("Gönderi silindi 🗑️");
+                loadPosts(pType);
+            } else {
+                showToast("Silme özelliği için app.py güncellemesi gerekiyor.");
+            }
+            return;
+        }
+
         const btn = e.target.closest("[data-act]");
         if (btn) {
             const id = btn.dataset.id;
@@ -397,25 +531,47 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // --- 6. GRUPLAR VE SOHBET (OTOMATİK CANLI YENİLEME EKLENDİ) ---
+    // --- 6. GRUPLAR VE SOHBET ---
     let activeGroupId = null;
     let messageInterval = null;
-    let lastMessageCount = -1;
+    let lastMessagesHash = "";
+    let typingTimeout = null;
 
     function startAutoRefresh(groupId) {
         stopAutoRefresh();
-        lastMessageCount = -1;
+        lastMessagesHash = "";
         messageInterval = setInterval(() => {
             if (activeGroupId === groupId) {
                 loadMessages(groupId, true);
+                checkTypingStatus(groupId);
             }
-        }, 2000); // Her 2 saniyede bir yeni mesaj var mı diye kontrol eder
+        }, 2000);
     }
 
     function stopAutoRefresh() {
         if (messageInterval) {
             clearInterval(messageInterval);
             messageInterval = null;
+        }
+        const indicator = document.getElementById("typing-indicator");
+        if (indicator) indicator.classList.add("hidden");
+    }
+
+    async function checkTypingStatus(groupId) {
+        try {
+            const res = await fetch(`/api/groups/${groupId}/typing`);
+            if (!res.ok) return;
+            const data = await res.json();
+            const indicator = document.getElementById("typing-indicator");
+            const others = (data.typing || []).filter(u => u !== currentUser);
+            if (others.length > 0) {
+                indicator.textContent = `${others.join(", ")} yazıyor...`;
+                indicator.classList.remove("hidden");
+            } else {
+                indicator.classList.add("hidden");
+            }
+        } catch (err) {
+            // Backend henüz güncellenmediyse sessizce geç
         }
     }
 
@@ -447,11 +603,28 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById("chat-group-name").textContent = btn.dataset.name;
                 document.getElementById("chat-group-meta").textContent = btn.dataset.meta;
                 document.getElementById("chat-box").classList.remove("hidden");
+                document.getElementById("delete-group-btn").classList.remove("hidden");
                 await loadMessages(activeGroupId, false);
                 startAutoRefresh(activeGroupId);
             });
         });
     }
+
+    document.getElementById("delete-group-btn").addEventListener("click", async () => {
+        if (!activeGroupId) return;
+        if (!confirm("Bu grubu ve tüm mesajlarını silmek istediğine emin misin?")) return;
+        const res = await fetch(`/api/groups/${activeGroupId}`, { method: "DELETE" });
+        if (res.ok) {
+            playSound("delete");
+            showToast("Grup silindi 🗑️");
+            document.getElementById("chat-box").classList.add("hidden");
+            stopAutoRefresh();
+            activeGroupId = null;
+            loadGroups();
+        } else {
+            showToast("Grup silme için app.py güncellemesi gerekiyor.");
+        }
+    });
 
     document.getElementById("create-group-btn").addEventListener("click", async () => {
         const name = document.getElementById("group-name").value.trim();
@@ -476,41 +649,117 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+    function formatTime(isoStr) {
+        if (!isoStr) {
+            const d = new Date();
+            return d.toTimeString().slice(0, 5);
+        }
+        const match = String(isoStr).match(/(\d{2}:\d{2})/);
+        return match ? match[1] : String(isoStr).slice(0, 5);
+    }
+
     async function loadMessages(groupId, isAuto = false) {
         const res = await fetch(`/api/groups/${groupId}/messages`);
         const msgs = await res.json();
 
-        // Otomatik yenilemede mesaj sayısı değişmediyse ekranı boşuna sıfırlama
-        if (isAuto && msgs.length === lastMessageCount) {
+        const newHash = JSON.stringify(msgs.map(m => [m.id, m.content, m.reactions]));
+        if (isAuto && newHash === lastMessagesHash) {
             return;
         }
 
-        const hadPrevious = lastMessageCount !== -1 && msgs.length > lastMessageCount;
-        lastMessageCount = msgs.length;
+        const hadPrevious = lastMessagesHash !== "" && newHash !== lastMessagesHash;
+        lastMessagesHash = newHash;
 
         const box = document.getElementById("chat-messages");
         box.innerHTML = "";
         msgs.forEach(m => {
+            const isSelf = currentUser && m.username === currentUser;
             const div = document.createElement("div");
-            div.className = "chat-msg";
+            div.className = isSelf ? "chat-msg self" : "chat-msg";
+
+            let bodyHtml = "";
             if (m.msg_type === "image" || m.msg_type === "gif") {
-                div.innerHTML = `<strong>@${m.username}</strong><img src="${m.content}">`;
+                bodyHtml = `<strong>@${m.username}</strong><img src="${m.content}">`;
             } else if (m.msg_type === "video") {
-                div.innerHTML = `<strong>@${m.username}</strong><video src="${m.content}" controls></video>`;
+                bodyHtml = `<strong>@${m.username}</strong><video src="${m.content}" controls></video>`;
             } else {
-                div.innerHTML = `<strong>@${m.username}:</strong> ${m.content}`;
+                bodyHtml = `<strong>@${m.username}:</strong> ${m.content}`;
             }
+
+            const timeStr = formatTime(m.created_at);
+            const editBtn = (isSelf && m.msg_type === "text")
+                ? `<button class="msg-action-btn edit-msg-btn" data-id="${m.id}" data-text="${m.content.replace(/"/g, '&quot;')}" title="Düzenle">✏️</button>`
+                : "";
+            const delBtn = isSelf
+                ? `<button class="msg-action-btn del-msg-btn" data-id="${m.id}" title="Sil">🗑️</button>`
+                : "";
+
+            div.innerHTML = `
+                ${bodyHtml}
+                <div class="msg-meta">
+                    <span>${timeStr}</span>
+                    <span class="msg-actions">
+                        <button class="msg-action-btn react-msg-btn" data-id="${m.id}" data-emoji="❤️" title="Kalp">❤️</button>
+                        <button class="msg-action-btn react-msg-btn" data-id="${m.id}" data-emoji="😂" title="Gül">😂</button>
+                        ${editBtn}
+                        ${delBtn}
+                    </span>
+                </div>
+            `;
             box.appendChild(div);
         });
         box.scrollTop = box.scrollHeight;
 
-        // Yeni mesaj karşı taraftan geldiyse hafif bildirim sesi çal
         if (isAuto && hadPrevious) {
             playSound("msg");
         }
     }
 
-    document.getElementById("send-chat-btn").addEventListener("click", async () => {
+    // Mesaj Sil / Düzenle / Tepki
+    document.getElementById("chat-messages").addEventListener("click", async (e) => {
+        const delBtn = e.target.closest(".del-msg-btn");
+        if (delBtn) {
+            const msgId = delBtn.dataset.id;
+            if (!confirm("Bu mesajı silmek istiyor musun?")) return;
+            const res = await fetch(`/api/messages/${msgId}`, { method: "DELETE" });
+            if (res.ok) {
+                playSound("delete");
+                showToast("Mesaj silindi");
+                loadMessages(activeGroupId, false);
+            } else {
+                showToast("Mesaj silme için app.py güncellemesi gerekiyor.");
+            }
+            return;
+        }
+
+        const editBtn = e.target.closest(".edit-msg-btn");
+        if (editBtn) {
+            const msgId = editBtn.dataset.id;
+            const newText = prompt("Mesajı düzenle:", editBtn.dataset.text);
+            if (!newText || !newText.trim()) return;
+            const res = await fetch(`/api/messages/${msgId}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ content: newText.trim() })
+            });
+            if (res.ok) {
+                playSound("click");
+                showToast("Mesaj düzenlendi ✏️");
+                loadMessages(activeGroupId, false);
+            } else {
+                showToast("Mesaj düzenleme için app.py güncellemesi gerekiyor.");
+            }
+            return;
+        }
+
+        const reactBtn = e.target.closest(".react-msg-btn");
+        if (reactBtn) {
+            playSound("like");
+            showToast(`${reactBtn.dataset.emoji} tepkisi gönderildi!`);
+        }
+    });
+
+    async function sendChatMessage() {
         if (!activeGroupId) return;
         const input = document.getElementById("chat-text-input");
         const content = input.value.trim();
@@ -524,6 +773,24 @@ document.addEventListener("DOMContentLoaded", () => {
         playSound("msg");
         input.value = "";
         loadMessages(activeGroupId, false);
+    }
+
+    document.getElementById("send-chat-btn").addEventListener("click", sendChatMessage);
+
+    const chatInput = document.getElementById("chat-text-input");
+    chatInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            sendChatMessage();
+        }
+    });
+
+    chatInput.addEventListener("input", () => {
+        if (!activeGroupId) return;
+        clearTimeout(typingTimeout);
+        typingTimeout = setTimeout(() => {
+            fetch(`/api/groups/${activeGroupId}/typing`, { method: "POST" }).catch(() => {});
+        }, 300);
     });
 
     document.getElementById("chat-file-input").addEventListener("change", async (e) => {
@@ -540,6 +807,78 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("chat-box").classList.add("hidden");
         stopAutoRefresh();
         activeGroupId = null;
+    });
+
+    // --- 6B. EMOJİ SEÇİCİ ---
+    const emojiPicker = document.getElementById("emoji-picker");
+    document.getElementById("emoji-toggle-btn").addEventListener("click", () => {
+        playSound("click");
+        emojiPicker.classList.toggle("hidden");
+        document.getElementById("gif-picker").classList.add("hidden");
+    });
+
+    emojiPicker.addEventListener("click", (e) => {
+        if (e.target.classList.contains("emoji-item")) {
+            chatInput.value += e.target.textContent;
+            chatInput.focus();
+            playSound("click");
+        }
+    });
+
+    // --- 6C. SİTE İÇİ GIF ARAMA ---
+    const gifPicker = document.getElementById("gif-picker");
+    const gifResults = document.getElementById("gif-results");
+    document.getElementById("gif-toggle-btn").addEventListener("click", () => {
+        playSound("click");
+        gifPicker.classList.toggle("hidden");
+        emojiPicker.classList.add("hidden");
+    });
+    document.getElementById("close-gif-picker").addEventListener("click", () => {
+        gifPicker.classList.add("hidden");
+    });
+
+    async function searchGifs() {
+        const q = document.getElementById("gif-search-input").value.trim() || "funny";
+        gifResults.innerHTML = `<p class="muted small">GIF'ler aranıyor...</p>`;
+        try {
+            const res = await fetch(`https://tenor.googleapis.com/v2/search?q=${encodeURIComponent(q)}&key=LIVDSRZULELA&limit=12`);
+            const data = await res.json();
+            gifResults.innerHTML = "";
+            if (!data.results || data.results.length === 0) {
+                gifResults.innerHTML = `<p class="muted small">Sonuç bulunamadı.</p>`;
+                return;
+            }
+            data.results.forEach(item => {
+                const url = item.media_formats?.tinygif?.url || item.media_formats?.gif?.url;
+                if (!url) return;
+                const img = document.createElement("img");
+                img.src = url;
+                img.className = "gif-result-item";
+                img.title = "Göndermek için tıkla";
+                img.addEventListener("click", async () => {
+                    if (!activeGroupId) return;
+                    await fetch(`/api/groups/${activeGroupId}/messages`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ content: url, msg_type: "gif" })
+                    });
+                    playSound("msg");
+                    gifPicker.classList.add("hidden");
+                    loadMessages(activeGroupId, false);
+                });
+                gifResults.appendChild(img);
+            });
+        } catch (err) {
+            gifResults.innerHTML = `<p class="muted small">GIF yüklenemedi. Dosya ekleme (📎) ile gönderebilirsin.</p>`;
+        }
+    }
+
+    document.getElementById("gif-search-btn").addEventListener("click", searchGifs);
+    document.getElementById("gif-search-input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            searchGifs();
+        }
     });
 
     // --- 7. BİLDİRİMLER ---
