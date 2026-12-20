@@ -204,6 +204,26 @@
 
     </main>
 
+    <!-- KULLANICI ÖNİZLEME MODAL -->
+    <div id="user-preview-modal" class="modal hidden">
+        <div class="modal-content card glass">
+            <span id="close-user-preview-modal" class="close-btn">&times;</span>
+            <div class="user-preview-header">
+                <div id="preview-user-avatar" class="avatar preview-avatar-lg">?</div>
+                <div>
+                    <h2 id="preview-user-handle">@kullanici</h2>
+                    <div id="preview-user-meta" class="muted small">SimpleTalk Üyesi</div>
+                </div>
+            </div>
+            <p id="preview-user-bio" class="user-preview-bio muted small">Biyografi bilgisi bulunmuyor.</p>
+            <div id="preview-user-stats" class="user-preview-stats">
+                <div><strong id="preview-stat-posts">0</strong><div class="muted small">Gönderi</div></div>
+                <div><strong id="preview-stat-comments">0</strong><div class="muted small">Yorum</div></div>
+            </div>
+            <button type="button" id="preview-filter-posts-btn" class="btn btn-outline full-width">🔍 Bu Kullanıcının Gönderilerini Göster</button>
+        </div>
+    </div>
+
     <!-- GİRİŞ / KAYIT MODAL -->
     <div id="auth-modal" class="modal hidden">
         <div class="modal-content card glass">
