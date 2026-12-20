@@ -610,6 +610,50 @@ document.addEventListener("DOMContentLoaded", () => {
     let messageInterval = null;
     let lastMessagesHash = "";
     let typingTimeout = null;
+    let currentMessagesCache = [];
+
+    const READ_COUNTS_KEY = "simpletalk_group_read_counts";
+    const PINNED_MSGS_KEY = "simpletalk_pinned_messages";
+
+    function getReadCounts() {
+        try { return JSON.parse(localStorage.getItem(READ_COUNTS_KEY) || "{}"); }
+        catch { return {}; }
+    }
+
+    function setGroupReadCount(groupId, count) {
+        const all = getReadCounts();
+        all[String(groupId)] = count;
+        localStorage.setItem(READ_COUNTS_KEY, JSON.stringify(all));
+    }
+
+    function getPinnedMessages() {
+        try { return JSON.parse(localStorage.getItem(PINNED_MSGS_KEY) || "{}"); }
+        catch { return {}; }
+    }
+
+    function renderPinnedBar(groupId) {
+        const bar = document.getElementById("pinned-message-bar");
+        const txt = document.getElementById("pinned-message-text");
+        if (!bar || !txt) return;
+        const pinned = groupId ? getPinnedMessages()[String(groupId)] : null;
+        if (pinned) {
+            txt.textContent = `📌 ${pinned}`;
+            bar.classList.remove("hidden");
+        } else {
+            txt.textContent = "";
+            bar.classList.add("hidden");
+        }
+    }
+
+    document.getElementById("unpin-message-btn")?.addEventListener("click", () => {
+        if (!activeGroupId) return;
+        const all = getPinnedMessages();
+        delete all[String(activeGroupId)];
+        localStorage.setItem(PINNED_MSGS_KEY, JSON.stringify(all));
+        renderPinnedBar(activeGroupId);
+        playSound("click");
+        showToast("Sabitlenen mesaj kaldırıldı.");
+    });
 
     function startAutoRefresh(groupId) {
         stopAutoRefresh();
@@ -654,11 +698,13 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!list) return;
         list.innerHTML = "";
 
+        const readCounts = getReadCounts();
+
         groups.forEach(g => {
             const card = document.createElement("div");
             card.className = "card glass";
             card.innerHTML = `
-                <h4>${g.is_online ? "🟢" : "⚪"} ${g.name}</h4>
+                <h4>${g.is_online ? "🟢" : "⚪"} ${g.name} <span class="unread-badge hidden" id="unread-badge-${g.id}">0</span></h4>
                 <p class="muted small">Kurucu: ${g.creator} • ${g.member_count} üye</p>
                 <p style="margin:8px 0;font-size:13px;">${g.description}</p>
                 <button class="btn btn-primary join-group-btn" data-id="${g.id}" data-name="${g.name}" data-meta="Kurucu: ${g.creator}">
@@ -666,6 +712,20 @@ document.addEventListener("DOMContentLoaded", () => {
                 </button>
             `;
             list.appendChild(card);
+
+            // Okunmamış mesaj sayacı kontrolü
+            fetch(`/api/groups/${g.id}/messages`)
+                .then(r => r.json())
+                .then(msgs => {
+                    const lastSeen = Number(readCounts[String(g.id)] || 0);
+                    const unread = Math.max(0, msgs.length - lastSeen);
+                    const badge = document.getElementById(`unread-badge-${g.id}`);
+                    if (badge && unread > 0 && String(activeGroupId) !== String(g.id)) {
+                        badge.textContent = `${unread} yeni`;
+                        badge.classList.remove("hidden");
+                    }
+                })
+                .catch(() => {});
         });
 
         document.querySelectorAll(".join-group-btn").forEach(btn => {
@@ -677,6 +737,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById("chat-group-meta").textContent = btn.dataset.meta;
                 document.getElementById("chat-box").classList.remove("hidden");
                 document.getElementById("delete-group-btn").classList.remove("hidden");
+                renderPinnedBar(activeGroupId);
                 await loadMessages(activeGroupId, false);
                 startAutoRefresh(activeGroupId);
             });
@@ -734,6 +795,11 @@ document.addEventListener("DOMContentLoaded", () => {
     async function loadMessages(groupId, isAuto = false) {
         const res = await fetch(`/api/groups/${groupId}/messages`);
         const msgs = await res.json();
+        currentMessagesCache = msgs;
+
+        setGroupReadCount(groupId, msgs.length);
+        const badge = document.getElementById(`unread-badge-${groupId}`);
+        if (badge) badge.classList.add("hidden");
 
         const newHash = JSON.stringify(msgs.map(m => [m.id, m.content, m.reactions]));
         if (isAuto && newHash === lastMessagesHash) {
@@ -752,19 +818,25 @@ document.addEventListener("DOMContentLoaded", () => {
             div.className = isSelf ? "chat-msg self" : "chat-msg";
 
             let bodyHtml = "";
+            let pinPreview = "";
             if (m.msg_type === "image" || m.msg_type === "gif") {
                 bodyHtml = `<strong>@${m.username}</strong><img src="${m.content}">`;
+                pinPreview = `@${m.username}: [Görsel / GIF]`;
             } else if (m.msg_type === "video") {
                 bodyHtml = `<strong>@${m.username}</strong><video src="${m.content}" controls></video>`;
+                pinPreview = `@${m.username}: [Video]`;
             } else if (m.msg_type === "audio" || String(m.content || "").startsWith("data:audio/")) {
                 bodyHtml = `<strong>@${m.username}</strong><audio src="${m.content}" controls></audio>`;
+                pinPreview = `@${m.username}: [Sesli Mesaj]`;
             } else {
                 bodyHtml = `<strong>@${m.username}:</strong> ${m.content}`;
+                pinPreview = `@${m.username}: ${String(m.content || "").slice(0, 120)}`;
             }
 
+            const safePin = pinPreview.replace(/"/g, "&quot;");
             const timeStr = formatTime(m.created_at);
             const editBtn = (isSelf && m.msg_type === "text")
-                ? `<button class="msg-action-btn edit-msg-btn" data-id="${m.id}" data-text="${m.content.replace(/"/g, '&quot;')}" title="Düzenle">✏️</button>`
+                ? `<button class="msg-action-btn edit-msg-btn" data-id="${m.id}" data-text="${String(m.content || "").replace(/"/g, '&quot;')}" title="Düzenle">✏️</button>`
                 : "";
             const delBtn = isSelf
                 ? `<button class="msg-action-btn del-msg-btn" data-id="${m.id}" title="Sil">🗑️</button>`
@@ -775,6 +847,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 <div class="msg-meta">
                     <span>${timeStr}</span>
                     <span class="msg-actions">
+                        <button class="msg-action-btn pin-msg-btn" data-pin="${safePin}" title="Mesajı Sabitle">📌</button>
                         <button class="msg-action-btn react-msg-btn" data-id="${m.id}" data-emoji="❤️" title="Kalp">❤️</button>
                         <button class="msg-action-btn react-msg-btn" data-id="${m.id}" data-emoji="😂" title="Gül">😂</button>
                         ${editBtn}
@@ -791,7 +864,46 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
+    // Sohbeti .txt olarak indir
+    document.getElementById("export-chat-btn")?.addEventListener("click", () => {
+        if (!activeGroupId || !currentMessagesCache.length) {
+            return showToast("İndirilecek mesaj bulunamadı.");
+        }
+        const gName = document.getElementById("chat-group-name")?.textContent || "SimpleTalk_Sohbet";
+        const lines = currentMessagesCache.map(m => {
+            const t = formatTime(m.created_at);
+            let body = m.content || "";
+            if (m.msg_type === "image" || m.msg_type === "gif") body = "[Görsel / GIF]";
+            else if (m.msg_type === "video") body = "[Video]";
+            else if (m.msg_type === "audio" || String(body).startsWith("data:audio/")) body = "[Sesli Mesaj]";
+            return `[${t}] @${m.username}: ${body}`;
+        });
+        const content = `=== ${gName} ===\n\n${lines.join("\n")}\n`;
+        const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${gName.replace(/[^a-zA-Z0-9_-]/g, "_")}_sohbet.txt`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        playSound("notif");
+        showToast("Sohbet .txt olarak indirildi! 📥");
+    });
+
     document.getElementById("chat-messages")?.addEventListener("click", async (e) => {
+        const pinBtn = e.target.closest(".pin-msg-btn");
+        if (pinBtn && activeGroupId) {
+            const all = getPinnedMessages();
+            all[String(activeGroupId)] = pinBtn.dataset.pin;
+            localStorage.setItem(PINNED_MSGS_KEY, JSON.stringify(all));
+            renderPinnedBar(activeGroupId);
+            playSound("notif");
+            showToast("Mesaj sabitlendi! 📌");
+            return;
+        }
+
         const delBtn = e.target.closest(".del-msg-btn");
         if (delBtn) {
             const msgId = delBtn.dataset.id;
@@ -882,6 +994,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("chat-box")?.classList.add("hidden");
         stopAutoRefresh();
         activeGroupId = null;
+        renderPinnedBar(null);
     });
 
     // --- GERÇEK SESLİ MESAJ (MediaRecorder -> Base64 Audio) ---
@@ -1512,6 +1625,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("chat-box")?.classList.add("hidden");
         stopAutoRefresh();
         activeGroupId = null;
+        renderPinnedBar(null);
         if (chatSearchInput) chatSearchInput.value = "";
         replyToText = null;
         replyPreview?.classList.add("hidden");
