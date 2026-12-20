@@ -841,7 +841,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const q = document.getElementById("gif-search-input").value.trim() || "funny";
         gifResults.innerHTML = `<p class="muted small">GIF'ler aranıyor...</p>`;
         try {
-            const res = await fetch(`https://api.giphy.com/v1/gifs/search?api_key=v3myyw0ZRt9u1xfK0IMsK0NfkjHgWwqB&q=${encodeURIComponent(q)}&limit=12&rating=g`);
+            const res = await fetch(`https://api.giphy.com/v1/gifs/search?api_key=v3myyw0ZRt9u1xfK0IMsK0NfkjHgWwqB&q=${encodeURIComponent(q)}&limit=30&rating=pg-13`);
             const data = await res.json();
             gifResults.innerHTML = "";
             if (!data.data || data.data.length === 0) {
