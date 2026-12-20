@@ -316,6 +316,25 @@ body {
     gap: 10px;
 }
 
+.feed-toolbar {
+    padding: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.feed-search-input {
+    margin: 0;
+    flex: 1;
+    min-width: 200px;
+}
+
+.feed-filter-select {
+    margin: 0;
+    width: auto;
+}
+
 /* --- 6. GÖNDERİ KARTI --- */
 .post-header {
     display: flex;
@@ -328,6 +347,12 @@ body {
     display: flex;
     align-items: center;
     gap: 12px;
+}
+
+.post-header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
 }
 
 .avatar {
@@ -827,6 +852,10 @@ img, video { max-width: 100%; height: auto; }
 
     .group-form-grid {
         grid-template-columns: 1fr;
+    }
+
+    .feed-filter-select {
+        width: 100%;
     }
 
     .emoji-picker {
