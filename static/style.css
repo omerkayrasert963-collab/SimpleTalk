@@ -1,3 +1,44 @@
+/* --- 1. TEMA DEĞİŞKENLERİ (Karanlık / Aydınlık) --- */
+:root,
+[data-theme="dark"] {
+    --bg-gradient: linear-gradient(135deg, #0f172a, #1e293b, #0f172a);
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+    --glass-bg: rgba(30, 41, 59, 0.78);
+    --glass-border: rgba(255, 255, 255, 0.1);
+    --input-bg: rgba(15, 23, 42, 0.7);
+    --input-border: rgba(255, 255, 255, 0.12);
+    --card-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    --hover-bg: rgba(255, 255, 255, 0.08);
+    --msg-other-bg: rgba(15, 23, 42, 0.75);
+    --msg-other-text: #f1f5f9;
+    --msg-self-bg: linear-gradient(135deg, #2563eb, #6366f1);
+    --msg-self-text: #ffffff;
+    --comment-bg: rgba(15, 23, 42, 0.5);
+    --toast-bg: rgba(15, 23, 42, 0.94);
+    --toast-text: #ffffff;
+}
+
+[data-theme="light"] {
+    --bg-gradient: linear-gradient(135deg, #e0f2fe, #f8fafc, #ede9fe);
+    --text-main: #0f172a;
+    --text-muted: #475569;
+    --glass-bg: rgba(255, 255, 255, 0.85);
+    --glass-border: rgba(15, 23, 42, 0.12);
+    --input-bg: rgba(255, 255, 255, 0.92);
+    --input-border: rgba(15, 23, 42, 0.18);
+    --card-shadow: 0 6px 20px rgba(15, 23, 42, 0.1);
+    --hover-bg: rgba(15, 23, 42, 0.06);
+    --msg-other-bg: #e2e8f0;
+    --msg-other-text: #0f172a;
+    --msg-self-bg: linear-gradient(135deg, #2563eb, #4f46e5);
+    --msg-self-text: #ffffff;
+    --comment-bg: rgba(226, 232, 240, 0.65);
+    --toast-bg: rgba(255, 255, 255, 0.96);
+    --toast-text: #0f172a;
+}
+
+/* --- 2. TEMEL AYARLAR --- */
 * {
     margin: 0;
     padding: 0;
@@ -6,24 +47,28 @@
 }
 
 body {
-    background: linear-gradient(135deg, #0f172a, #1e293b, #0f172a);
-    color: #f1f5f9;
+    background: var(--bg-gradient);
+    color: var(--text-main);
     min-height: 100vh;
     padding-bottom: 60px;
+    transition: background 0.3s ease, color 0.3s ease;
+    overflow-x: hidden;
 }
 
 .hidden { display: none !important; }
 .full-width { width: 100%; margin-top: 8px; }
-.muted { color: #94a3b8; }
+.muted { color: var(--text-muted); }
 .small { font-size: 12px; }
 
 .glass {
-    background: rgba(30, 41, 59, 0.78);
+    background: var(--glass-bg);
     backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+    transition: background 0.3s ease, border-color 0.3s ease;
 }
 
-/* Navbar */
+/* --- 3. NAVBAR --- */
 .navbar {
     position: sticky;
     top: 0;
@@ -32,7 +77,7 @@ body {
     justify-content: space-between;
     align-items: center;
     padding: 12px 24px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
 }
 
 .logo {
@@ -52,28 +97,28 @@ body {
 .nav-tab {
     background: transparent;
     border: none;
-    color: #cbd5e1;
+    color: var(--text-muted);
     padding: 8px 16px;
     border-radius: 10px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: all 0.2s ease;
 }
 
-.nav-tab:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.nav-tab:hover { background: var(--hover-bg); color: var(--text-main); }
 .nav-tab.active {
     background: linear-gradient(90deg, #2563eb, #4f46e5);
     color: #fff;
-    box-shadow: 0 0 12px rgba(59, 130, 246, 0.5);
+    box-shadow: 0 0 12px rgba(59, 130, 246, 0.45);
 }
 
-.nav-right { display: flex; gap: 10px; }
+.nav-right { display: flex; gap: 8px; align-items: center; }
 
 .icon-btn {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--hover-bg);
     border: none;
-    color: #fff;
-    font-size: 18px;
+    color: var(--text-main);
+    font-size: 17px;
     width: 38px;
     height: 38px;
     border-radius: 50%;
@@ -83,9 +128,19 @@ body {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
 }
 
-.icon-btn:hover { transform: scale(1.1); background: rgba(255, 255, 255, 0.16); }
+.icon-btn:hover { transform: scale(1.1); }
+.icon-btn:active { transform: scale(0.92); }
+
+.gif-badge-btn {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    background: linear-gradient(135deg, #ec4899, #8b5cf6);
+    color: #fff;
+}
 
 .dot {
     width: 9px;
@@ -97,7 +152,7 @@ body {
     right: 4px;
 }
 
-/* Sürüklenebilir Yuvarlak Hesap Balonu */
+/* --- 4. SÜRÜKLENEBİLİR HESAP BALONU & PROFİL --- */
 .floating-account {
     position: fixed;
     bottom: 28px;
@@ -116,28 +171,73 @@ body {
     cursor: grab;
     z-index: 999;
     user-select: none;
+    overflow: hidden;
     transition: box-shadow 0.2s, transform 0.15s;
 }
 
-.floating-account:active { cursor: grabbing; transform: scale(0.95); }
+.floating-account:active { cursor: grabbing; transform: scale(0.94); }
 .floating-account:hover { box-shadow: 0 10px 30px rgba(139, 92, 246, 0.75); }
+
+.avatar-bubble-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
 
 .account-menu {
     position: fixed;
     bottom: 98px;
     right: 28px;
-    width: 220px;
+    width: 245px;
     padding: 16px;
     border-radius: 16px;
     z-index: 998;
     animation: popIn 0.2s ease;
+    box-shadow: var(--card-shadow);
 }
 
-.online-badge { color: #10b981; font-size: 13px; margin: 4px 0 10px; }
+.account-profile-preview {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
 
-/* Konteyner ve Kartlar */
+.menu-avatar-img {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #38bdf8;
+}
+
+.bio-preview {
+    margin: 6px 0 12px;
+    font-style: italic;
+    line-height: 1.4;
+}
+
+.online-badge { color: #10b981; font-size: 13px; margin: 2px 0 0; }
+
+.profile-avatar-editor {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 0 16px;
+}
+
+.edit-avatar-preview {
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid #38bdf8;
+}
+
+/* --- 5. KONTEYNER, KARTLAR VE BUTONLAR --- */
 .container {
-    max-width: 720px;
+    max-width: 740px;
     margin: 24px auto;
     padding: 0 16px;
 }
@@ -148,20 +248,20 @@ body {
     border-radius: 16px;
     padding: 18px;
     margin-bottom: 18px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    box-shadow: var(--card-shadow);
 }
 
 .input-field, textarea {
     width: 100%;
-    background: rgba(15, 23, 42, 0.7);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
     border-radius: 10px;
     padding: 11px 13px;
-    color: #f8fafc;
+    color: var(--text-main);
     font-size: 14px;
     outline: none;
     margin-bottom: 10px;
-    transition: border-color 0.2s;
+    transition: border-color 0.2s, background 0.3s;
 }
 
 .input-field:focus, textarea:focus { border-color: #38bdf8; }
@@ -172,37 +272,50 @@ body {
     font-weight: 600;
     cursor: pointer;
     border: none;
-    transition: transform 0.15s, opacity 0.2s;
+    transition: transform 0.15s, opacity 0.2s, box-shadow 0.2s;
 }
 
+.btn:hover { opacity: 0.92; }
 .btn:active { transform: scale(0.95); }
+.btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
 .btn-primary { background: linear-gradient(90deg, #2563eb, #6366f1); color: #fff; }
 .btn-outline { background: transparent; border: 1px solid #38bdf8; color: #38bdf8; }
 .btn-danger { background: #ef4444; color: #fff; }
 
 .btn-media {
-    background: rgba(255, 255, 255, 0.1);
-    color: #e2e8f0;
+    background: var(--hover-bg);
+    color: var(--text-main);
     padding: 8px 14px;
     border-radius: 10px;
     cursor: pointer;
     font-size: 13px;
     font-weight: 600;
+    display: inline-block;
+    transition: transform 0.15s;
 }
+
+.btn-media:active { transform: scale(0.95); }
 
 .post-actions {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
     gap: 10px;
 }
 
-/* Gönderi Kartı */
+/* --- 6. GÖNDERİ KARTI --- */
 .post-header {
     display: flex;
     align-items: center;
-    gap: 12px;
+    justify-content: space-between;
     margin-bottom: 10px;
+}
+
+.post-header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
 }
 
 .avatar {
@@ -210,15 +323,24 @@ body {
     height: 40px;
     border-radius: 50%;
     background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    color: #fff;
     display: flex;
     align-items: center;
     justify-content: center;
     font-weight: bold;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
 }
 
 .post-media-preview {
     width: 100%;
-    max-height: 380px;
+    max-height: 420px;
     object-fit: cover;
     border-radius: 12px;
     margin: 10px 0;
@@ -227,7 +349,7 @@ body {
 .post-footer {
     display: flex;
     justify-content: space-between;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-top: 1px solid var(--glass-border);
     padding-top: 10px;
     margin-top: 10px;
 }
@@ -235,26 +357,39 @@ body {
 .action-btn {
     background: transparent;
     border: none;
-    color: #cbd5e1;
+    color: var(--text-muted);
     cursor: pointer;
     padding: 6px 10px;
     border-radius: 8px;
     font-weight: 600;
-    transition: background 0.2s, transform 0.15s;
+    transition: background 0.2s, transform 0.15s, color 0.2s;
 }
 
-.action-btn:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.action-btn:hover { background: var(--hover-bg); color: var(--text-main); }
 .action-btn:active { transform: scale(1.2); }
 
-/* Yorumlar */
+.delete-mini-btn {
+    background: transparent;
+    border: none;
+    color: #ef4444;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: background 0.2s;
+}
+
+.delete-mini-btn:hover { background: rgba(239, 68, 68, 0.15); }
+
+/* --- 7. YORUMLAR & SHORTS --- */
 .comments-box {
     margin-top: 12px;
     padding-top: 10px;
-    border-top: 1px dashed rgba(255, 255, 255, 0.12);
+    border-top: 1px dashed var(--glass-border);
 }
 
 .comment-item {
-    background: rgba(15, 23, 42, 0.5);
+    background: var(--comment-bg);
     padding: 8px 10px;
     border-radius: 8px;
     margin-bottom: 6px;
@@ -267,7 +402,6 @@ body {
     margin-top: 8px;
 }
 
-/* Shorts Grid */
 .shorts-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -282,7 +416,7 @@ body {
     background: #000;
 }
 
-/* Gruplar & Sohbet */
+/* --- 8. GRUPLAR & SOHBET (Sağ/Sol Baloncuk, Saat, Emoji, GIF) --- */
 .group-form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -298,49 +432,180 @@ body {
     margin-bottom: 20px;
 }
 
-.chat-box { margin-top: 16px; }
+.chat-box { margin-top: 16px; position: relative; }
+
 .chat-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     padding-bottom: 10px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid var(--glass-border);
+    gap: 10px;
+}
+
+.chat-header-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.typing-indicator {
+    font-size: 12px;
+    color: #38bdf8;
+    font-style: italic;
+    margin-top: 2px;
+    animation: pulseTyping 1.2s infinite ease-in-out;
 }
 
 .chat-messages {
-    height: 280px;
+    height: 330px;
     overflow-y: auto;
-    padding: 12px 0;
+    padding: 12px 4px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
 }
 
 .chat-msg {
-    background: rgba(15, 23, 42, 0.65);
-    padding: 9px 12px;
-    border-radius: 12px;
-    max-width: 80%;
+    background: var(--msg-other-bg);
+    color: var(--msg-other-text);
+    padding: 10px 13px;
+    border-radius: 14px 14px 14px 4px;
+    max-width: 78%;
+    align-self: flex-start;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    animation: popIn 0.2s ease;
+    position: relative;
+}
+
+.chat-msg.self {
+    background: var(--msg-self-bg);
+    color: var(--msg-self-text);
+    border-radius: 14px 14px 4px 14px;
+    align-self: flex-end;
 }
 
 .chat-msg img, .chat-msg video {
     max-width: 220px;
-    border-radius: 8px;
+    border-radius: 10px;
     margin-top: 6px;
     display: block;
 }
+
+.msg-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 5px;
+    font-size: 11px;
+    opacity: 0.78;
+}
+
+.msg-actions {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.msg-action-btn {
+    background: transparent;
+    border: none;
+    color: inherit;
+    cursor: pointer;
+    font-size: 12px;
+    opacity: 0.8;
+    padding: 1px 4px;
+    border-radius: 4px;
+    transition: opacity 0.15s, transform 0.15s;
+}
+
+.msg-action-btn:hover { opacity: 1; transform: scale(1.15); }
+
+.msg-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+}
+
+.reaction-pill {
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    padding: 2px 7px;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+/* Emoji & GIF Panelleri */
+.emoji-picker {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+    padding: 10px;
+    border-radius: 12px;
+    margin-bottom: 8px;
+    animation: popIn 0.18s ease;
+}
+
+.emoji-item {
+    background: transparent;
+    border: none;
+    font-size: 20px;
+    padding: 5px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform 0.15s, background 0.15s;
+}
+
+.emoji-item:hover { background: var(--hover-bg); transform: scale(1.2); }
+
+.gif-picker {
+    padding: 12px;
+    border-radius: 12px;
+    margin-bottom: 8px;
+    animation: popIn 0.18s ease;
+}
+
+.gif-search-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.gif-results {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 8px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.gif-result-item {
+    width: 100%;
+    height: 90px;
+    object-fit: cover;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform 0.15s;
+}
+
+.gif-result-item:hover { transform: scale(1.04); }
 
 .chat-input-area {
     display: flex;
     gap: 8px;
     align-items: center;
     padding-top: 10px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 1px solid var(--glass-border);
 }
 
 .chat-input-area .input-field { margin-bottom: 0; }
 
-/* Bildirim Paneli */
+/* --- 9. BİLDİRİM PANELİ, MODAL VE TOAST --- */
 .notif-panel {
     position: fixed;
     top: 68px;
@@ -356,11 +621,10 @@ body {
 
 .notif-item {
     padding: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--glass-border);
     font-size: 13px;
 }
 
-/* Modal & Toast */
 .modal {
     position: fixed;
     inset: 0;
@@ -369,9 +633,10 @@ body {
     justify-content: center;
     align-items: center;
     z-index: 1000;
+    padding: 16px;
 }
 
-.modal-content { width: 100%; max-width: 390px; position: relative; animation: popIn 0.2s ease; }
+.modal-content { width: 100%; max-width: 400px; position: relative; animation: popIn 0.2s ease; }
 .close-btn { position: absolute; top: 12px; right: 16px; font-size: 24px; cursor: pointer; }
 
 .strength-text { font-size: 13px; margin-bottom: 8px; }
@@ -379,7 +644,7 @@ body {
 .strength-medium { color: #fbbf24; }
 .strength-strong { color: #34d399; }
 
-.checkbox-label { display: flex; gap: 8px; font-size: 13px; margin-bottom: 12px; cursor: pointer; }
+.checkbox-label { display: flex; gap: 8px; font-size: 13px; margin-bottom: 12px; cursor: pointer; align-items: center; }
 
 .toast-container {
     position: fixed;
@@ -392,61 +657,89 @@ body {
 }
 
 .toast {
-    background: rgba(15, 23, 42, 0.92);
+    background: var(--toast-bg);
     border-left: 4px solid #38bdf8;
-    color: #fff;
+    color: var(--toast-text);
     padding: 10px 16px;
     border-radius: 10px;
     font-size: 13px;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.35);
     animation: slideIn 0.25s ease;
 }
 
+/* --- 10. ANİMASYONLAR --- */
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes popIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
 @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
-/* --- MOBİL UYUM (Telefon ve Küçük Ekranlar) --- */
-* {
-    box-sizing: border-box;
-}
+@keyframes pulseTyping { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
 
-img, video {
-    max-width: 100%;
-    height: auto;
-    border-radius: 8px;
-}
+/* --- 11. MOBİL UYUM --- */
+img, video { max-width: 100%; height: auto; }
 
 @media (max-width: 768px) {
-    body {
-        padding: 8px;
-        overflow-x: hidden;
-    }
-
-    .container, .main, .content, .chat-container, .card, .post {
-        width: 100% !important;
-        max-width: 100% !important;
-        margin-left: 0 !important;
-        margin-right: 0 !important;
-        padding: 10px !important;
-    }
-
-    /* Yan yana duran menü veya panelleri alt alta al */
-    .layout, .wrapper, .row, .groups-layout, nav, header {
-        flex-direction: column !important;
+    .navbar {
+        flex-wrap: wrap;
+        padding: 10px 12px;
         gap: 8px;
     }
 
-    /* Giriş kutuları ve butonları telefonda rahat dokunulur yap */
-    input, textarea, select, button {
-        width: 100% !important;
-        font-size: 16px !important; /* iPhone/Android'de otomatik yakınlaştırmayı önler */
-        padding: 10px 12px;
+    .nav-links {
+        order: 3;
+        width: 100%;
+        justify-content: space-between;
     }
 
-    /* Mesaj baloncuklarının ekrandan taşmasını önle */
-    .message, .msg, .comment {
-        max-width: 90% !important;
-        word-wrap: break-word;
-        overflow-wrap: break-word;
+    .nav-tab {
+        flex: 1;
+        padding: 8px 6px;
+        font-size: 13px;
+    }
+
+    .container {
+        margin: 12px auto;
+        padding: 0 10px;
+    }
+
+    .card {
+        padding: 14px;
+    }
+
+    .group-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .emoji-picker {
+        grid-template-columns: repeat(6, 1fr);
+    }
+
+    .chat-msg {
+        max-width: 88%;
+    }
+
+    .chat-input-area {
+        gap: 5px;
+    }
+
+    .chat-input-area .input-field {
+        font-size: 16px;
+    }
+
+    .floating-account {
+        bottom: 18px;
+        right: 18px;
+        width: 52px;
+        height: 52px;
+        font-size: 18px;
+    }
+
+    .account-menu {
+        bottom: 80px;
+        right: 18px;
+    }
+
+    .toast-container {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
     }
 }
