@@ -15,9 +15,11 @@
         <nav class="nav-links">
             <button class="nav-tab active" data-tab="feed-tab">🏠 Ana Akış</button>
             <button class="nav-tab" data-tab="shorts-tab">🎬 Shorts</button>
+            <button class="nav-tab" data-tab="saved-tab">🔖 Kaydedilenler</button>
             <button class="nav-tab" data-tab="groups-tab">👥 Gruplar</button>
         </nav>
         <div class="nav-right">
+            <button id="settings-btn" class="icon-btn" title="Ayarlar">⚙️</button>
             <button id="theme-toggle" class="icon-btn" title="Karanlık / Aydınlık Tema">🌙</button>
             <button id="sound-toggle" class="icon-btn" title="Ses Efektlerini Aç/Kapat">🔊</button>
             <button id="notif-btn" class="icon-btn" title="Bildirimler">🔔<span id="notif-dot" class="dot hidden"></span></button>
@@ -92,6 +94,15 @@
                 </div>
             </div>
             <div id="shorts-list" class="shorts-grid"></div>
+        </section>
+
+        <!-- 2B. KAYDEDİLENLER SEKMESİ -->
+        <section id="saved-tab" class="tab-content hidden">
+            <div class="card glass">
+                <h3>🔖 Kaydedilenler</h3>
+                <p class="muted small">Kaydettiğin tüm gönderi, fotoğraf, video ve Shorts'lar burada toplanır.</p>
+            </div>
+            <div id="saved-list"></div>
         </section>
 
         <!-- 3. GRUPLAR VE SOHBET SEKMESİ -->
@@ -189,11 +200,18 @@
         </div>
     </div>
 
-    <!-- PROFİL DÜZENLEME MODAL -->
+    <!-- PROFİL DÜZENLEME MODAL (Gelişmiş) -->
     <div id="profile-modal" class="modal hidden">
         <div class="modal-content card glass">
             <span id="close-profile-modal" class="close-btn">&times;</span>
-            <h2>👤 Profili Düzenle</h2>
+            <h2>👤 Profilim</h2>
+
+            <div id="profile-stats" style="display:flex; justify-content:space-around; text-align:center; padding:10px; border-radius:10px; background:rgba(255,255,255,0.05); margin-bottom:12px;">
+                <div><strong id="stat-posts">0</strong><div class="muted small">Gönderi</div></div>
+                <div><strong id="stat-saved">0</strong><div class="muted small">Kaydedilen</div></div>
+                <div><strong id="stat-groups">0</strong><div class="muted small">Grup</div></div>
+            </div>
+
             <div class="profile-avatar-editor">
                 <img id="edit-avatar-preview" class="edit-avatar-preview hidden" src="" alt="Önizleme">
                 <label class="btn-media">
@@ -204,6 +222,42 @@
             <label class="muted small" for="profile-bio-input">Biyografi</label>
             <textarea id="profile-bio-input" class="input-field" rows="3" maxlength="200" placeholder="Kendinden kısaca bahset..."></textarea>
             <button id="save-profile-btn" class="btn btn-primary full-width">Kaydet ✨</button>
+        </div>
+    </div>
+
+    <!-- AYARLAR MODAL -->
+    <div id="settings-modal" class="modal hidden">
+        <div class="modal-content card glass">
+            <span id="close-settings-modal" class="close-btn">&times;</span>
+            <h2>⚙️ Ayarlar</h2>
+
+            <div class="settings-list" style="display:flex; flex-direction:column; gap:12px; margin-top:12px;">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="setting-sounds" checked>
+                    Ses efektlerini aç (beğeni, mesaj, tıklama)
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="setting-notif-sounds" checked>
+                    Bildirim seslerini aç
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="setting-animations" checked>
+                    Arayüz animasyonlarını aç
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="setting-typing" checked>
+                    Sohbette "yazıyor..." bilgimi göster
+                </label>
+                <div>
+                    <label class="muted small" for="setting-theme">Tema Seçimi</label>
+                    <select id="setting-theme" class="input-field" style="margin-top:4px;">
+                        <option value="dark">🌙 Karanlık Tema</option>
+                        <option value="light">☀️ Aydınlık Tema</option>
+                    </select>
+                </div>
+            </div>
+
+            <button id="save-settings-btn" class="btn btn-primary full-width" style="margin-top:14px;">Ayarları Kaydet ✅</button>
         </div>
     </div>
 
