@@ -15,7 +15,6 @@
         <nav class="nav-links">
             <button class="nav-tab active" data-tab="feed-tab">🏠 Ana Akış</button>
             <button class="nav-tab" data-tab="shorts-tab">🎬 Shorts</button>
-            <button class="nav-tab" data-tab="saved-tab">🔖 Kaydedilenler</button>
             <button class="nav-tab" data-tab="groups-tab">👥 Gruplar</button>
         </nav>
         <div class="nav-right">
@@ -28,7 +27,13 @@
 
     <!-- BİLDİRİM PANELİ -->
     <div id="notif-panel" class="notif-panel glass hidden">
-        <h4>🔔 Bildirimler</h4>
+        <div class="notif-panel-header">
+            <h4>🔔 Bildirimler</h4>
+            <div class="notif-panel-actions">
+                <button type="button" id="mark-all-read-btn" class="btn btn-outline btn-sm" title="Tümünü Okundu İşaretle">✓ Okundu</button>
+                <button type="button" id="clear-notifs-btn" class="btn btn-danger btn-sm" title="Bildirimleri Temizle">🗑️</button>
+            </div>
+        </div>
         <div id="notif-list"></div>
     </div>
 
@@ -41,23 +46,40 @@
     <!-- YÜZEN HESAP MENÜSÜ -->
     <div id="account-menu" class="account-menu glass hidden">
         <div id="logged-out-view">
-            <h4>Hesap</h4>
-            <p class="muted">Giriş yaparak tüm özelliklere eriş.</p>
+            <h4>Hesap Seçenekleri</h4>
+            <p class="muted small">Giriş yaparak hesabını yönet.</p>
             <button id="open-login-btn" class="btn btn-primary full-width">Giriş Yap</button>
             <button id="open-register-btn" class="btn btn-outline full-width">Kayıt Ol</button>
+            <button type="button" id="open-dev-modal-btn-guest" class="btn btn-outline full-width">🛠️ Geliştirici Seçenekleri</button>
+            <button type="button" id="reset-bubble-pos-btn-guest" class="btn btn-outline full-width">📍 Balon Konumunu Sıfırla</button>
         </div>
+
         <div id="logged-in-view" class="hidden">
             <div class="account-profile-preview">
                 <img id="menu-avatar-img" class="menu-avatar-img hidden" src="" alt="Avatar">
                 <div>
-                    <h4 id="account-username-display">@kullanici</h4>
-                    <p class="online-badge">● Çevrimiçi</p>
+                    <h4 id="account-username-display" class="clickable-handle" title="Kopyalamak için tıkla">@kullanici</h4>
+                    <select id="account-status-select" class="status-select" aria-label="Kullanıcı durumu">
+                        <option value="online">● Çevrimiçi</option>
+                        <option value="dnd">🌙 Rahatsız Etme</option>
+                        <option value="invisible">👻 Görünmez</option>
+                    </select>
                 </div>
             </div>
             <p id="account-bio-display" class="muted small bio-preview"></p>
-            <button id="open-profile-btn" class="btn btn-outline full-width" style="margin-bottom:6px;">👤 Profili Düzenle</button>
-            <button id="share-account-btn" class="btn btn-outline full-width" style="margin-bottom:6px;">📤 Hesabımı Paylaş</button>
-            <button id="logout-btn" class="btn btn-danger full-width">Çıkış Yap</button>
+
+            <div class="account-menu-list">
+                <button type="button" id="open-profile-btn" class="account-menu-item">👤 Profili Düzenle</button>
+                <button type="button" id="share-account-btn" class="account-menu-item">📤 Hesabı Paylaş</button>
+                <button type="button" id="switch-account-btn" class="account-menu-item">🔄 Hesap Değiştir</button>
+                <button type="button" id="open-account-info-btn" class="account-menu-item">🔐 Hesap Bilgileri</button>
+                <button type="button" id="open-saved-modal-btn" class="account-menu-item">🔖 Kaydedilenler</button>
+                <button type="button" id="open-favorites-modal-btn" class="account-menu-item">⭐ Favoriler</button>
+                <button type="button" id="open-dev-modal-btn" class="account-menu-item">🛠️ Geliştirici Seçenekleri</button>
+                <button type="button" id="reset-bubble-pos-btn" class="account-menu-item">📍 Balon Konumunu Sıfırla</button>
+            </div>
+
+            <button id="logout-btn" class="btn btn-danger full-width">Çıkış Yapma</button>
         </div>
     </div>
 
@@ -66,8 +88,8 @@
 
         <!-- 1. ANA AKIŞ SEKMESİ -->
         <section id="feed-tab" class="tab-content active">
-            <div class="post-creator card glass">
-                <textarea id="post-input" placeholder="Aklında ne var? SimpleTalk'ta paylaş..."></textarea>
+            <div id="post-creator-card" class="post-creator card glass">
+                <textarea id="post-input" placeholder="Aklında ne var? SimpleTalk'ta paylaş veya dosyayı buraya sürükle..."></textarea>
                 <div class="post-actions">
                     <label class="btn-media">
                         📷 Foto / Video / GIF
@@ -107,15 +129,6 @@
             <div id="shorts-list" class="shorts-grid"></div>
         </section>
 
-        <!-- 2B. KAYDEDİLENLER SEKMESİ -->
-        <section id="saved-tab" class="tab-content hidden">
-            <div class="card glass">
-                <h3>🔖 Kaydedilenler</h3>
-                <p class="muted small">Kaydettiğin tüm gönderi, fotoğraf, video ve Shorts'lar burada toplanır.</p>
-            </div>
-            <div id="saved-list"></div>
-        </section>
-
         <!-- 3. GRUPLAR VE SOHBET SEKMESİ -->
         <section id="groups-tab" class="tab-content hidden">
             <div class="card glass">
@@ -153,12 +166,12 @@
                     <button type="button" id="unpin-message-btn" class="icon-btn unpin-btn" title="Sabitlemeyi Kaldır">✕</button>
                 </div>
 
-                <!-- SOHBET İÇİ MESAJ ARAMA (Faz 3) -->
+                <!-- SOHBET İÇİ MESAJ ARAMA -->
                 <input type="text" id="chat-search-input" class="input-field" placeholder="🔍 Bu sohbette mesaj ara..." style="margin: 6px 0;">
 
                 <div id="chat-messages" class="chat-messages"></div>
 
-                <!-- EMOJİ SEÇİCİ PANELİ (static/emojis.json + Türkçe/İngilizce Arama) -->
+                <!-- EMOJİ SEÇİCİ PANELİ -->
                 <div id="emoji-picker" class="emoji-picker glass hidden" style="padding: 10px; max-height: 260px; display: flex; flex-direction: column; gap: 8px;">
                     <div class="gif-search-row">
                         <input type="text" id="emoji-search-input" class="input-field" placeholder="Emoji ara (ör: kedi, kalp, cat, fire)..." style="margin:0;">
@@ -181,7 +194,7 @@
                     </div>
                 </div>
 
-                <!-- YANIT / ALINTI ÖNİZLEME ÇUBUĞU (Faz 3) -->
+                <!-- YANIT / ALINTI ÖNİZLEME ÇUBUĞU -->
                 <div id="reply-preview" class="hidden" style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; margin-bottom:6px; border-left:3px solid #6366f1; background:rgba(255,255,255,0.06); border-radius:6px; font-size:12px;">
                     <span id="reply-preview-text" class="muted"></span>
                     <button type="button" id="cancel-reply-btn" class="icon-btn" style="padding:2px 6px;">✕</button>
@@ -204,6 +217,15 @@
 
     </main>
 
+    <!-- YUKARI ÇIK BUTONU -->
+    <button type="button" id="scroll-top-btn" class="scroll-top-btn hidden" title="Yukarı Çık">↑</button>
+
+    <!-- LIGHTBOX (TAM EKRAN GÖRSEL ÖNİZLEME) -->
+    <div id="lightbox-modal" class="lightbox-modal hidden">
+        <span id="close-lightbox-btn" class="lightbox-close-btn">&times;</span>
+        <img id="lightbox-img" class="lightbox-img" src="" alt="Önizleme">
+    </div>
+
     <!-- KULLANICI ÖNİZLEME MODAL -->
     <div id="user-preview-modal" class="modal hidden">
         <div class="modal-content card glass">
@@ -221,6 +243,60 @@
                 <div><strong id="preview-stat-comments">0</strong><div class="muted small">Yorum</div></div>
             </div>
             <button type="button" id="preview-filter-posts-btn" class="btn btn-outline full-width">🔍 Bu Kullanıcının Gönderilerini Göster</button>
+        </div>
+    </div>
+
+    <!-- HESAP BİLGİLERİ MODAL -->
+    <div id="account-info-modal" class="modal hidden">
+        <div class="modal-content card glass">
+            <span id="close-account-info-modal" class="close-btn">&times;</span>
+            <h2>🔐 Hesap Bilgileri</h2>
+            <p class="muted small" style="margin:6px 0 12px;">Kullanıcı adını ve şifreni güncelleyebilirsin.</p>
+            <form id="account-info-form">
+                <label class="muted small" for="info-username-input">Kullanıcı Adı</label>
+                <input type="text" id="info-username-input" class="input-field" required>
+                <label class="muted small" for="info-current-password">Mevcut Şifre (Şifre değişiminde zorunlu)</label>
+                <input type="password" id="info-current-password" class="input-field" placeholder="Mevcut şifren">
+                <label class="muted small" for="info-new-password">Yeni Şifre (İsteğe bağlı)</label>
+                <input type="password" id="info-new-password" class="input-field" placeholder="Yeni şifre">
+                <button type="submit" class="btn btn-primary full-width">Bilgileri Güncelle ✅</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- KAYDEDİLENLER MODAL -->
+    <div id="saved-modal" class="modal hidden">
+        <div class="modal-content modal-wide card glass">
+            <span id="close-saved-modal" class="close-btn">&times;</span>
+            <h2>🔖 Kaydedilenler</h2>
+            <p class="muted small" style="margin:6px 0 12px;">Kaydettiğin gönderi ve Shorts içerikleri.</p>
+            <div id="saved-modal-list" class="modal-items-list"></div>
+        </div>
+    </div>
+
+    <!-- FAVORİLER MODAL -->
+    <div id="favorites-modal" class="modal hidden">
+        <div class="modal-content modal-wide card glass">
+            <span id="close-favorites-modal" class="close-btn">&times;</span>
+            <h2>⭐ Favoriler</h2>
+            <p class="muted small" style="margin:6px 0 12px;">Favorilerine eklediğin gönderi ve Shorts içerikleri.</p>
+            <div id="favorites-modal-list" class="modal-items-list"></div>
+        </div>
+    </div>
+
+    <!-- GELİŞTİRİCİ SEÇENEKLERİ MODAL -->
+    <div id="dev-modal" class="modal hidden">
+        <div class="modal-content card glass">
+            <span id="close-dev-modal" class="close-btn">&times;</span>
+            <h2>🛠️ Geliştirici Seçenekleri</h2>
+            <div class="settings-list" style="display:flex; flex-direction:column; gap:10px; margin-top:12px;">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="dev-debug-toasts">
+                    API / işlem hata ve durum bildirimlerini göster
+                </label>
+                <div class="muted small" id="dev-session-summary">Oturum bilgisi yükleniyor...</div>
+            </div>
+            <button type="button" id="dev-clear-local-btn" class="btn btn-danger full-width" style="margin-top:14px;">🧹 Yerel Tarayıcı Verilerini Temizle</button>
         </div>
     </div>
 
@@ -250,7 +326,7 @@
         </div>
     </div>
 
-    <!-- PROFİL DÜZENLEME MODAL (Gelişmiş) -->
+    <!-- PROFİL DÜZENLEME MODAL -->
     <div id="profile-modal" class="modal hidden">
         <div class="modal-content card glass">
             <span id="close-profile-modal" class="close-btn">&times;</span>
@@ -259,6 +335,7 @@
             <div id="profile-stats" style="display:flex; justify-content:space-around; text-align:center; padding:10px; border-radius:10px; background:rgba(255,255,255,0.05); margin-bottom:12px;">
                 <div><strong id="stat-posts">0</strong><div class="muted small">Gönderi</div></div>
                 <div><strong id="stat-saved">0</strong><div class="muted small">Kaydedilen</div></div>
+                <div><strong id="stat-favorites">0</strong><div class="muted small">Favori</div></div>
                 <div><strong id="stat-groups">0</strong><div class="muted small">Grup</div></div>
             </div>
 
@@ -311,7 +388,7 @@
         </div>
     </div>
 
-    <!-- PAYLAŞIM MODAL (Faz 2) -->
+    <!-- PAYLAŞIM MODAL -->
     <div id="share-modal" class="modal hidden">
         <div class="modal-content card glass">
             <span id="close-share-modal" class="close-btn">&times;</span>
