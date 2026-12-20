@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -17,6 +17,7 @@
             <button class="nav-tab" data-tab="groups-tab">👥 Gruplar</button>
         </nav>
         <div class="nav-right">
+            <button id="theme-toggle" class="icon-btn" title="Karanlık / Aydınlık Tema">🌙</button>
             <button id="sound-toggle" class="icon-btn" title="Ses Efektlerini Aç/Kapat">🔊</button>
             <button id="notif-btn" class="icon-btn" title="Bildirimler">🔔<span id="notif-dot" class="dot hidden"></span></button>
         </div>
@@ -30,6 +31,7 @@
 
     <!-- SÜRÜKLENEBİLİR YUVARLAK HESAP BALONU -->
     <div id="floating-account" class="floating-account" title="İstediğin yere sürükle, açmak için tıkla!">
+        <img id="account-avatar-img" class="avatar-bubble-img hidden" src="" alt="Profil">
         <span id="account-initials">?</span>
     </div>
 
@@ -42,8 +44,15 @@
             <button id="open-register-btn" class="btn btn-outline full-width">Kayıt Ol</button>
         </div>
         <div id="logged-in-view" class="hidden">
-            <h4 id="account-username-display">@kullanici</h4>
-            <p class="online-badge">● Çevrimiçi</p>
+            <div class="account-profile-preview">
+                <img id="menu-avatar-img" class="menu-avatar-img hidden" src="" alt="Avatar">
+                <div>
+                    <h4 id="account-username-display">@kullanici</h4>
+                    <p class="online-badge">● Çevrimiçi</p>
+                </div>
+            </div>
+            <p id="account-bio-display" class="muted small bio-preview"></p>
+            <button id="open-profile-btn" class="btn btn-outline full-width" style="margin-bottom:6px;">👤 Profili Düzenle</button>
             <button id="logout-btn" class="btn btn-danger full-width">Çıkış Yap</button>
         </div>
     </div>
@@ -57,7 +66,7 @@
                 <textarea id="post-input" placeholder="Aklında ne var? SimpleTalk'ta paylaş..."></textarea>
                 <div class="post-actions">
                     <label class="btn-media">
-                        📷 Foto / Video
+                        📷 Foto / Video / GIF
                         <input type="file" id="post-media" accept="image/*,video/*" hidden>
                     </label>
                     <span id="post-file-name" class="muted small"></span>
@@ -105,16 +114,56 @@
                     <div>
                         <h3 id="chat-group-name">Grup Adı</h3>
                         <small id="chat-group-meta" class="muted"></small>
+                        <div id="typing-indicator" class="typing-indicator hidden">yazıyor...</div>
                     </div>
-                    <button id="close-chat-btn" class="btn btn-outline">Kapat</button>
+                    <div class="chat-header-actions">
+                        <button id="delete-group-btn" class="btn btn-danger btn-sm hidden" title="Grubu Sil">🗑️ Grubu Sil</button>
+                        <button id="close-chat-btn" class="btn btn-outline btn-sm">Kapat</button>
+                    </div>
                 </div>
+
                 <div id="chat-messages" class="chat-messages"></div>
+
+                <!-- EMOJİ SEÇİCİ PANELİ -->
+                <div id="emoji-picker" class="emoji-picker glass hidden">
+                    <button type="button" class="emoji-item">😀</button>
+                    <button type="button" class="emoji-item">😂</button>
+                    <button type="button" class="emoji-item">😍</button>
+                    <button type="button" class="emoji-item">🥳</button>
+                    <button type="button" class="emoji-item">😎</button>
+                    <button type="button" class="emoji-item">🔥</button>
+                    <button type="button" class="emoji-item">❤️</button>
+                    <button type="button" class="emoji-item">👍</button>
+                    <button type="button" class="emoji-item">👏</button>
+                    <button type="button" class="emoji-item">🎉</button>
+                    <button type="button" class="emoji-item">😢</button>
+                    <button type="button" class="emoji-item">😮</button>
+                    <button type="button" class="emoji-item">🤔</button>
+                    <button type="button" class="emoji-item">💯</button>
+                    <button type="button" class="emoji-item">✨</button>
+                    <button type="button" class="emoji-item">🙏</button>
+                </div>
+
+                <!-- SİTE İÇİ GIF ARAMA PANELİ -->
+                <div id="gif-picker" class="gif-picker glass hidden">
+                    <div class="gif-search-row">
+                        <input type="text" id="gif-search-input" class="input-field" placeholder="GIF ara (ör: komik, alkış, kedi)..." style="margin:0;">
+                        <button id="gif-search-btn" class="btn btn-primary btn-sm">Ara</button>
+                        <button id="close-gif-picker" class="icon-btn">✕</button>
+                    </div>
+                    <div id="gif-results" class="gif-results">
+                        <p class="muted small">Aramak istediğin kelimeyi yazıp "Ara" butonuna bas.</p>
+                    </div>
+                </div>
+
                 <div class="chat-input-area">
                     <label class="icon-btn" title="Foto/Video/GIF Gönder">
                         📎
                         <input type="file" id="chat-file-input" accept="image/*,video/*" hidden>
                     </label>
-                    <input type="text" id="chat-text-input" class="input-field" placeholder="Mesaj yaz...">
+                    <button type="button" id="emoji-toggle-btn" class="icon-btn" title="Emoji Ekle">😊</button>
+                    <button type="button" id="gif-toggle-btn" class="icon-btn gif-badge-btn" title="GIF Ara ve Gönder">GIF</button>
+                    <input type="text" id="chat-text-input" class="input-field" placeholder="Mesaj yaz... (Enter ile gönder)">
                     <button id="send-chat-btn" class="btn btn-primary">Gönder</button>
                 </div>
             </div>
@@ -145,6 +194,24 @@
                 </label>
                 <button type="submit" class="btn btn-primary full-width">Kayıt Ol</button>
             </form>
+        </div>
+    </div>
+
+    <!-- PROFİL DÜZENLEME MODAL -->
+    <div id="profile-modal" class="modal hidden">
+        <div class="modal-content card glass">
+            <span id="close-profile-modal" class="close-btn">&times;</span>
+            <h2>👤 Profili Düzenle</h2>
+            <div class="profile-avatar-editor">
+                <img id="edit-avatar-preview" class="edit-avatar-preview hidden" src="" alt="Önizleme">
+                <label class="btn-media">
+                    📷 Profil Fotoğrafı Seç
+                    <input type="file" id="profile-avatar-input" accept="image/*" hidden>
+                </label>
+            </div>
+            <label class="muted small" for="profile-bio-input">Biyografi</label>
+            <textarea id="profile-bio-input" class="input-field" rows="3" maxlength="200" placeholder="Kendinden kısaca bahset..."></textarea>
+            <button id="save-profile-btn" class="btn btn-primary full-width">Kaydet ✨</button>
         </div>
     </div>
 
