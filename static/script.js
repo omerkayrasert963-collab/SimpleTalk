@@ -222,7 +222,6 @@ document.addEventListener("DOMContentLoaded", () => {
             editAvatarPreview.classList.add("hidden");
         }
 
-        // Profil istatistiklerini güncelle
         const statSaved = document.getElementById("stat-saved");
         if (statSaved) statSaved.textContent = getSavedIds().length;
         try {
@@ -589,9 +588,7 @@ document.addEventListener("DOMContentLoaded", () => {
             } else {
                 indicator.classList.add("hidden");
             }
-        } catch (err) {
-            // Backend henüz güncellenmediyse sessizce geç
-        }
+        } catch (err) {}
     }
 
     async function loadGroups() {
@@ -1244,6 +1241,127 @@ document.addEventListener("DOMContentLoaded", () => {
     const videoObserver = new MutationObserver(() => enhanceVideos());
     videoObserver.observe(document.body, { childList: true, subtree: true });
     enhanceVideos();
+
+    // --- 12. FAZ 3: GELİŞMİŞ MESAJLAŞMA (Yanıtla / Arama / Kalıcı Tepki / Gruptan Ayrıl) ---
+    let replyToText = null;
+    const replyPreview = document.getElementById("reply-preview");
+    const replyPreviewText = document.getElementById("reply-preview-text");
+    const chatSearchInput = document.getElementById("chat-search-input");
+
+    function getReactions() {
+        try { return JSON.parse(localStorage.getItem("simpletalk_reactions") || "{}"); }
+        catch { return {}; }
+    }
+
+    function addReaction(msgId, emoji) {
+        const all = getReactions();
+        if (!all[msgId]) all[msgId] = {};
+        all[msgId][emoji] = (all[msgId][emoji] || 0) + 1;
+        localStorage.setItem("simpletalk_reactions", JSON.stringify(all));
+        return all[msgId][emoji];
+    }
+
+    document.getElementById("cancel-reply-btn")?.addEventListener("click", () => {
+        replyToText = null;
+        replyPreview?.classList.add("hidden");
+    });
+
+    function enhanceChatMessages() {
+        const allReactions = getReactions();
+        document.querySelectorAll("#chat-messages .chat-msg").forEach(msgEl => {
+            if (msgEl.dataset.faz3Ready) return;
+            msgEl.dataset.faz3Ready = "1";
+
+            const actions = msgEl.querySelector(".msg-actions");
+            const reactBtn = msgEl.querySelector(".react-msg-btn");
+            const msgId = reactBtn?.dataset.id;
+
+            if (actions) {
+                const replyBtn = document.createElement("button");
+                replyBtn.type = "button";
+                replyBtn.className = "msg-action-btn reply-msg-btn";
+                replyBtn.title = "Yanıtla";
+                replyBtn.textContent = "↩️";
+                actions.prepend(replyBtn);
+            }
+
+            if (msgId && allReactions[msgId]) {
+                msgEl.querySelectorAll(".react-msg-btn").forEach(b => {
+                    const count = allReactions[msgId][b.dataset.emoji];
+                    if (count) b.textContent = `${b.dataset.emoji} ${count}`;
+                });
+            }
+        });
+
+        applyChatSearchFilter();
+    }
+
+    function applyChatSearchFilter() {
+        const q = chatSearchInput?.value.trim().toLowerCase() || "";
+        document.querySelectorAll("#chat-messages .chat-msg").forEach(msgEl => {
+            if (!q || msgEl.textContent.toLowerCase().includes(q)) {
+                msgEl.style.display = "";
+            } else {
+                msgEl.style.display = "none";
+            }
+        });
+    }
+
+    chatSearchInput?.addEventListener("input", applyChatSearchFilter);
+
+    document.getElementById("chat-messages")?.addEventListener("click", (e) => {
+        const replyBtn = e.target.closest(".reply-msg-btn");
+        if (replyBtn) {
+            const msgEl = replyBtn.closest(".chat-msg");
+            const fullText = msgEl?.childNodes[0]?.textContent?.trim() || msgEl?.querySelector("strong")?.textContent || "Mesaj";
+            replyToText = fullText.slice(0, 60);
+            if (replyPreviewText) replyPreviewText.textContent = `↩️ Yanıtlanan: ${replyToText}`;
+            replyPreview?.classList.remove("hidden");
+            chatInput?.focus();
+            playSound("click");
+            return;
+        }
+
+        const rBtn = e.target.closest(".react-msg-btn");
+        if (rBtn && rBtn.dataset.id) {
+            const count = addReaction(rBtn.dataset.id, rBtn.dataset.emoji);
+            rBtn.textContent = `${rBtn.dataset.emoji} ${count}`;
+        }
+    });
+
+    document.getElementById("send-chat-btn")?.addEventListener("click", () => {
+        if (replyToText && chatInput.value.trim()) {
+            chatInput.value = `> "${replyToText}"\n${chatInput.value.trim()}`;
+            replyToText = null;
+            replyPreview?.classList.add("hidden");
+        }
+    }, true);
+
+    chatInput?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey && replyToText && chatInput.value.trim()) {
+            chatInput.value = `> "${replyToText}"\n${chatInput.value.trim()}`;
+            replyToText = null;
+            replyPreview?.classList.add("hidden");
+        }
+    }, true);
+
+    document.getElementById("leave-group-btn")?.addEventListener("click", () => {
+        if (!confirm("Bu gruptan ayrılmak istediğine emin misin?")) return;
+        document.getElementById("chat-box").classList.add("hidden");
+        stopAutoRefresh();
+        activeGroupId = null;
+        if (chatSearchInput) chatSearchInput.value = "";
+        replyToText = null;
+        replyPreview?.classList.add("hidden");
+        playSound("delete");
+        showToast("Gruptan ayrıldın.");
+    });
+
+    const chatBoxEl = document.getElementById("chat-messages");
+    if (chatBoxEl) {
+        const chatObserver = new MutationObserver(() => enhanceChatMessages());
+        chatObserver.observe(chatBoxEl, { childList: true });
+    }
 
     // --- Başlangıç ---
     checkMe();
