@@ -17,6 +17,8 @@
     --comment-bg: rgba(15, 23, 42, 0.5);
     --toast-bg: rgba(15, 23, 42, 0.94);
     --toast-text: #ffffff;
+    --skeleton-base: rgba(148, 163, 184, 0.14);
+    --skeleton-shine: rgba(255, 255, 255, 0.12);
 }
 
 [data-theme="light"] {
@@ -36,6 +38,8 @@
     --comment-bg: rgba(226, 232, 240, 0.65);
     --toast-bg: rgba(255, 255, 255, 0.96);
     --toast-text: #0f172a;
+    --skeleton-base: rgba(15, 23, 42, 0.09);
+    --skeleton-shine: rgba(255, 255, 255, 0.65);
 }
 
 /* --- 2. TEMEL AYARLAR --- */
@@ -152,7 +156,7 @@ body {
     right: 4px;
 }
 
-/* --- 4. SÜRÜKLENEBİLİR HESAP BALONU & PROFİL --- */
+/* --- 4. SÜRÜKLENEBİLİR HESAP BALONU & MENÜ --- */
 .floating-account {
     position: fixed;
     bottom: 28px;
@@ -195,7 +199,7 @@ body {
     position: fixed;
     bottom: 98px;
     right: 28px;
-    width: 245px;
+    width: 268px;
     padding: 16px;
     border-radius: 16px;
     z-index: 998;
@@ -219,13 +223,58 @@ body {
     flex-shrink: 0;
 }
 
+.clickable-handle {
+    cursor: pointer;
+    transition: color 0.15s;
+}
+
+.clickable-handle:hover {
+    color: #38bdf8;
+}
+
+.status-select {
+    margin-top: 4px;
+    background: var(--input-bg);
+    color: var(--text-main);
+    border: 1px solid var(--input-border);
+    border-radius: 8px;
+    padding: 3px 8px;
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+}
+
 .bio-preview {
-    margin: 6px 0 12px;
+    margin: 6px 0 10px;
     font-style: italic;
     line-height: 1.4;
 }
 
-.online-badge { color: #10b981; font-size: 13px; margin: 2px 0 0; }
+.account-menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.account-menu-item {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-main);
+    padding: 7px 10px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.16s, border-color 0.16s;
+}
+
+.account-menu-item:hover {
+    background: var(--hover-bg);
+    border-color: var(--glass-border);
+}
 
 .profile-avatar-editor {
     display: flex;
@@ -295,6 +344,11 @@ body {
     padding: 18px;
     margin-bottom: 18px;
     box-shadow: var(--card-shadow);
+}
+
+.post-creator.drag-over {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25);
 }
 
 .input-field, textarea {
@@ -421,9 +475,15 @@ body {
     margin: 10px 0;
 }
 
+img.post-media-preview {
+    cursor: zoom-in;
+}
+
 .post-footer {
     display: flex;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px;
     border-top: 1px solid var(--glass-border);
     padding-top: 10px;
     margin-top: 10px;
@@ -497,7 +557,7 @@ body {
     background: #000;
 }
 
-/* --- 8. GRUPLAR & SOHBET (Sağ/Sol Baloncuk, Saat, Emoji, GIF, Sesli Mesaj) --- */
+/* --- 8. GRUPLAR & SOHBET --- */
 .group-form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -615,6 +675,10 @@ body {
     display: block;
 }
 
+.chat-msg img {
+    cursor: zoom-in;
+}
+
 .chat-msg audio {
     max-width: 240px;
     width: 100%;
@@ -652,22 +716,6 @@ body {
 }
 
 .msg-action-btn:hover { opacity: 1; transform: scale(1.15); }
-
-.msg-reactions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 5px;
-}
-
-.reaction-pill {
-    background: rgba(255, 255, 255, 0.16);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 999px;
-    padding: 2px 7px;
-    font-size: 11px;
-    cursor: pointer;
-}
 
 /* Emoji & GIF Panelleri */
 .emoji-picker {
@@ -741,18 +789,31 @@ body {
     animation: stVoicePulse 1s infinite ease-in-out;
 }
 
-/* --- 9. BİLDİRİM PANELİ, MODAL VE TOAST --- */
+/* --- 9. BİLDİRİM PANELİ, MODAL, LIGHTBOX & TOAST --- */
 .notif-panel {
     position: fixed;
     top: 68px;
     right: 20px;
-    width: 290px;
-    max-height: 340px;
+    width: 310px;
+    max-height: 360px;
     overflow-y: auto;
     padding: 14px;
     border-radius: 14px;
     z-index: 200;
     animation: stSmoothPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.notif-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.notif-panel-actions {
+    display: inline-flex;
+    gap: 4px;
 }
 
 .notif-item {
@@ -775,9 +836,73 @@ body {
 
 .modal-content {
     width: 100%;
-    max-width: 400px;
+    max-width: 420px;
+    max-height: 86vh;
+    overflow-y: auto;
     position: relative;
     animation: stSmoothPop 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modal-wide {
+    max-width: 560px;
+}
+
+.modal-items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.lightbox-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.88);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1500;
+    padding: 20px;
+}
+
+.lightbox-img {
+    max-width: 92vw;
+    max-height: 88vh;
+    object-fit: contain;
+    border-radius: 12px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+}
+
+.lightbox-close-btn {
+    position: fixed;
+    top: 18px;
+    right: 24px;
+    font-size: 32px;
+    color: #fff;
+    cursor: pointer;
+    z-index: 1501;
+}
+
+.scroll-top-btn {
+    position: fixed;
+    bottom: 28px;
+    left: 24px;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    color: var(--text-main);
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+    z-index: 950;
+    box-shadow: var(--card-shadow);
+    transition: transform 0.2s, background 0.2s;
+}
+
+.scroll-top-btn:hover {
+    transform: translateY(-2px);
+    background: rgba(56, 189, 248, 0.22);
 }
 
 .close-btn { position: absolute; top: 12px; right: 16px; font-size: 24px; cursor: pointer; }
@@ -792,7 +917,7 @@ body {
 .toast-container {
     position: fixed;
     bottom: 24px;
-    left: 24px;
+    left: 80px;
     z-index: 2000;
     display: flex;
     flex-direction: column;
@@ -810,9 +935,58 @@ body {
     animation: slideIn 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* --- 10. ANİMASYONLAR VE İYİLEŞTİRMELER --- */
+/* --- SKELETON YÜKLENME --- */
+.skeleton-card {
+    border-radius: 16px;
+    padding: 18px;
+    margin-bottom: 16px;
+}
+
+.skeleton-line,
+.skeleton-box,
+.skeleton-circle {
+    background: linear-gradient(90deg, var(--skeleton-base) 25%, var(--skeleton-shine) 50%, var(--skeleton-base) 75%);
+    background-size: 200% 100%;
+    animation: stSkeletonShimmer 1.35s infinite linear;
+    border-radius: 8px;
+}
+
+.skeleton-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.skeleton-circle {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.skeleton-line {
+    height: 12px;
+    margin-bottom: 8px;
+}
+
+.skeleton-line.short {
+    width: 45%;
+}
+
+.skeleton-box {
+    height: 140px;
+    width: 100%;
+    border-radius: 12px;
+}
+
+@keyframes stSkeletonShimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+/* --- 10. ANİMASYONLAR --- */
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes popIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
 @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes pulseTyping { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
 
@@ -962,9 +1136,16 @@ img, video { max-width: 100%; height: auto; }
         right: 18px;
     }
 
+    .scroll-top-btn {
+        bottom: 18px;
+        left: 14px;
+        width: 40px;
+        height: 40px;
+    }
+
     .toast-container {
         left: 12px;
         right: 12px;
-        bottom: 12px;
+        bottom: 70px;
     }
 }
