@@ -472,7 +472,7 @@ document.addEventListener("DOMContentLoaded", () => {
                             <div class="muted small">${p.created_at}</div>
                         </div>
                     </div>
-                    ${deleteBtnHtml}
+                    <div class="post-header-actions">${deleteBtnHtml}</div>
                 </div>
                 <p>${p.content}</p>
                 ${mediaHtml}
@@ -1585,6 +1585,105 @@ document.addEventListener("DOMContentLoaded", () => {
             const rect = reactBtn.getBoundingClientRect();
             spawnFloatingHeart(rect.left + rect.width / 2, rect.top, reactBtn.dataset.emoji || "❤️");
         }
+    });
+
+    // --- 14A. AKIŞ VE İÇERİK (Taslak, Arama/Filtre, Gönderi Düzenleme) ---
+    const DRAFT_KEY = "simpletalk_post_draft";
+    const POST_EDITS_KEY = "simpletalk_post_edits";
+
+    const postInputEl = document.getElementById("post-input");
+    if (postInputEl) {
+        const savedDraft = localStorage.getItem(DRAFT_KEY);
+        if (savedDraft && !postInputEl.value) postInputEl.value = savedDraft;
+        postInputEl.addEventListener("input", () => {
+            localStorage.setItem(DRAFT_KEY, postInputEl.value);
+        });
+    }
+
+    document.getElementById("share-post-btn")?.addEventListener("click", () => {
+        localStorage.removeItem(DRAFT_KEY);
+    }, true);
+
+    function getPostEdits() {
+        try { return JSON.parse(localStorage.getItem(POST_EDITS_KEY) || "{}"); }
+        catch { return {}; }
+    }
+
+    function applyPostEditsToDom() {
+        const edits = getPostEdits();
+        document.querySelectorAll("#feed-list article.card").forEach(card => {
+            const id = card.querySelector("[data-act='like']")?.dataset.id;
+            const header = card.querySelector(".post-header");
+            const actionsBox = header?.querySelector(".post-header-actions");
+            const delBtn = actionsBox?.querySelector(".delete-post-btn");
+
+            if (id && actionsBox && delBtn && !actionsBox.querySelector(".edit-post-btn")) {
+                const editBtn = document.createElement("button");
+                editBtn.type = "button";
+                editBtn.className = "delete-mini-btn edit-post-btn";
+                editBtn.dataset.id = id;
+                editBtn.title = "Gönderiyi Düzenle";
+                editBtn.textContent = "✏️";
+                delBtn.insertAdjacentElement("beforebegin", editBtn);
+            }
+
+            if (id && edits[id]) {
+                const pEl = header?.nextElementSibling;
+                if (pEl && pEl.tagName === "P") {
+                    pEl.textContent = edits[id];
+                }
+            }
+        });
+    }
+
+    const feedSearchInput = document.getElementById("feed-search-input");
+    const feedFilterSelect = document.getElementById("feed-filter-select");
+
+    function applyFeedSearchAndFilter() {
+        const q = (feedSearchInput?.value || "").trim().toLowerCase();
+        const mode = feedFilterSelect?.value || "all";
+
+        document.querySelectorAll("#feed-list article.card").forEach(card => {
+            const text = (card.textContent || "").toLowerCase();
+            const hasVideo = Boolean(card.querySelector("video"));
+            const hasImg = Boolean(card.querySelector("img.post-media-preview"));
+
+            let modeMatch = true;
+            if (mode === "video") modeMatch = hasVideo;
+            if (mode === "media") modeMatch = hasImg;
+
+            const textMatch = !q || text.includes(q);
+            card.style.display = (textMatch && modeMatch) ? "" : "none";
+        });
+    }
+
+    feedSearchInput?.addEventListener("input", applyFeedSearchAndFilter);
+    feedFilterSelect?.addEventListener("change", applyFeedSearchAndFilter);
+
+    const feedListEl = document.getElementById("feed-list");
+    if (feedListEl) {
+        new MutationObserver(() => {
+            applyPostEditsToDom();
+            applyFeedSearchAndFilter();
+        }).observe(feedListEl, { childList: true });
+    }
+
+    document.body.addEventListener("click", (e) => {
+        const editPostBtn = e.target.closest(".edit-post-btn");
+        if (!editPostBtn) return;
+        const id = editPostBtn.dataset.id;
+        const card = editPostBtn.closest("article.card");
+        const pEl = card?.querySelector(".post-header")?.nextElementSibling;
+        const currentTxt = pEl?.textContent || "";
+        const nextTxt = prompt("Gönderi metnini düzenle:", currentTxt);
+        if (!nextTxt || !nextTxt.trim()) return;
+
+        const edits = getPostEdits();
+        edits[id] = nextTxt.trim();
+        localStorage.setItem(POST_EDITS_KEY, JSON.stringify(edits));
+        if (pEl) pEl.textContent = nextTxt.trim();
+        playSound("click");
+        showToast("Gönderi güncellendi ✏️");
     });
 
     // --- Başlangıç ---
