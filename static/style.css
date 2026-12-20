@@ -102,7 +102,7 @@ body {
     border-radius: 10px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .nav-tab:hover { background: var(--hover-bg); color: var(--text-main); }
@@ -124,7 +124,7 @@ body {
     border-radius: 50%;
     cursor: pointer;
     position: relative;
-    transition: transform 0.2s, background 0.2s;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -199,7 +199,7 @@ body {
     padding: 16px;
     border-radius: 16px;
     z-index: 998;
-    animation: popIn 0.2s ease;
+    animation: stSmoothPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
     box-shadow: var(--card-shadow);
 }
 
@@ -269,10 +269,13 @@ body {
     font-size: 14px;
     outline: none;
     margin-bottom: 10px;
-    transition: border-color 0.2s, background 0.3s;
+    transition: border-color 0.2s, background 0.3s, box-shadow 0.2s;
 }
 
-.input-field:focus, textarea:focus { border-color: #38bdf8; }
+.input-field:focus, textarea:focus {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+}
 
 .btn {
     padding: 9px 18px;
@@ -280,10 +283,10 @@ body {
     font-weight: 600;
     cursor: pointer;
     border: none;
-    transition: transform 0.15s, opacity 0.2s, box-shadow 0.2s;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s, box-shadow 0.2s;
 }
 
-.btn:hover { opacity: 0.92; }
+.btn:hover { opacity: 0.94; transform: translateY(-1px); }
 .btn:active { transform: scale(0.95); }
 .btn-sm { padding: 6px 12px; font-size: 12px; border-radius: 8px; }
 .btn-primary { background: linear-gradient(90deg, #2563eb, #6366f1); color: #fff; }
@@ -299,9 +302,10 @@ body {
     font-size: 13px;
     font-weight: 600;
     display: inline-block;
-    transition: transform 0.15s;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s;
 }
 
+.btn-media:hover { background: rgba(56, 189, 248, 0.14); }
 .btn-media:active { transform: scale(0.95); }
 
 .post-actions {
@@ -370,11 +374,15 @@ body {
     padding: 6px 10px;
     border-radius: 8px;
     font-weight: 600;
-    transition: background 0.2s, transform 0.15s, color 0.2s;
+    transition: background 0.2s, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s;
 }
 
 .action-btn:hover { background: var(--hover-bg); color: var(--text-main); }
-.action-btn:active { transform: scale(1.2); }
+.action-btn:active { transform: scale(1.18); }
+
+.action-btn.pulse-once {
+    animation: stBtnPulse 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
 
 .delete-mini-btn {
     background: transparent;
@@ -394,6 +402,7 @@ body {
     margin-top: 12px;
     padding-top: 10px;
     border-top: 1px dashed var(--glass-border);
+    animation: stFadeUp 0.22s ease;
 }
 
 .comment-item {
@@ -402,6 +411,7 @@ body {
     border-radius: 8px;
     margin-bottom: 6px;
     font-size: 13px;
+    animation: stFadeUp 0.2s ease;
 }
 
 .comment-form {
@@ -483,7 +493,7 @@ body {
     align-self: flex-start;
     word-wrap: break-word;
     overflow-wrap: break-word;
-    animation: popIn 0.2s ease;
+    animation: stSmoothPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     position: relative;
 }
 
@@ -492,6 +502,10 @@ body {
     color: var(--msg-self-text);
     border-radius: 14px 14px 4px 14px;
     align-self: flex-end;
+}
+
+.chat-msg.highlight-msg {
+    animation: stMsgHighlight 0.9s ease;
 }
 
 .chat-msg img, .chat-msg video {
@@ -526,7 +540,7 @@ body {
     opacity: 0.8;
     padding: 1px 4px;
     border-radius: 4px;
-    transition: opacity 0.15s, transform 0.15s;
+    transition: opacity 0.15s, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .msg-action-btn:hover { opacity: 1; transform: scale(1.15); }
@@ -555,7 +569,7 @@ body {
     padding: 10px;
     border-radius: 12px;
     margin-bottom: 8px;
-    animation: popIn 0.18s ease;
+    animation: stSmoothPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .emoji-item {
@@ -565,7 +579,7 @@ body {
     padding: 5px;
     border-radius: 8px;
     cursor: pointer;
-    transition: transform 0.15s, background 0.15s;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s;
 }
 
 .emoji-item:hover { background: var(--hover-bg); transform: scale(1.2); }
@@ -574,7 +588,7 @@ body {
     padding: 12px;
     border-radius: 12px;
     margin-bottom: 8px;
-    animation: popIn 0.18s ease;
+    animation: stSmoothPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .gif-search-row {
@@ -598,7 +612,7 @@ body {
     object-fit: cover;
     border-radius: 8px;
     cursor: pointer;
-    transition: transform 0.15s;
+    transition: transform 0.16s ease;
 }
 
 .gif-result-item:hover { transform: scale(1.04); }
@@ -624,7 +638,7 @@ body {
     padding: 14px;
     border-radius: 14px;
     z-index: 200;
-    animation: popIn 0.2s ease;
+    animation: stSmoothPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .notif-item {
@@ -642,9 +656,16 @@ body {
     align-items: center;
     z-index: 1000;
     padding: 16px;
+    animation: stBackdropIn 0.2s ease;
 }
 
-.modal-content { width: 100%; max-width: 400px; position: relative; animation: popIn 0.2s ease; }
+.modal-content {
+    width: 100%;
+    max-width: 400px;
+    position: relative;
+    animation: stSmoothPop 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .close-btn { position: absolute; top: 12px; right: 16px; font-size: 24px; cursor: pointer; }
 
 .strength-text { font-size: 13px; margin-bottom: 8px; }
@@ -672,38 +693,59 @@ body {
     border-radius: 10px;
     font-size: 13px;
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.35);
-    animation: slideIn 0.25s ease;
+    animation: slideIn 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* --- 10. ANİMASYONLAR --- */
+/* --- 10. ANİMASYONLAR VE İYİLEŞTİRMELER --- */
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes popIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
 @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes pulseTyping { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
 
-/* --- FAZ 4: ANİMASYONLAR VE EFEKTLER --- */
 @keyframes stFadeUp {
     from { opacity: 0; transform: translateY(10px); }
     to   { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes stSmoothPop {
+    from { opacity: 0; transform: scale(0.95) translateY(6px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes stBackdropIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+@keyframes stBtnPulse {
+    0%   { transform: scale(1); }
+    45%  { transform: scale(1.16); }
+    100% { transform: scale(1); }
+}
+
+@keyframes stMsgHighlight {
+    0%   { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.65); }
+    50%  { box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.25); }
+    100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+}
+
 @keyframes stFloatHeart {
     0%   { opacity: 1; transform: translate(-50%, 0) scale(1); }
-    100% { opacity: 0; transform: translate(-50%, -60px) scale(1.6); }
+    100% { opacity: 0; transform: translate(-50%, -62px) scale(1.65); }
 }
 
 .tab-content:not(.hidden),
 .card {
-    animation: stFadeUp 0.28s ease both;
+    animation: stFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .card:hover {
     transform: translateY(-2px);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
 }
 
 .btn, .action-btn, .icon-btn, .nav-tab {
-    transition: transform 0.15s ease, opacity 0.15s ease;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.15s ease;
 }
 
 .btn:active, .action-btn:active, .icon-btn:active {
@@ -715,7 +757,7 @@ body {
     pointer-events: none;
     font-size: 22px;
     z-index: 9999;
-    animation: stFloatHeart 0.8s ease-out forwards;
+    animation: stFloatHeart 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 body.no-animations *,
@@ -723,6 +765,14 @@ body.no-animations *::before,
 body.no-animations *::after {
     animation: none !important;
     transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }
 
 /* --- 11. MOBİL UYUM --- */
