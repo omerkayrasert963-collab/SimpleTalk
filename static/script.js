@@ -123,7 +123,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // --- 3. SEKME GEÇİŞLERİ (Ana Akış / Shorts / Gruplar) ---
+    // --- 3. SEKME GEÇİŞLERİ (Ana Akış / Shorts / Kaydedilenler / Gruplar) ---
     document.querySelectorAll(".nav-tab").forEach(btn => {
         btn.addEventListener("click", () => {
             playSound("click");
@@ -140,6 +140,10 @@ document.addEventListener("DOMContentLoaded", () => {
             if (btn.dataset.tab === "shorts-tab") {
                 stopAutoRefresh();
                 loadPosts("short");
+            }
+            if (btn.dataset.tab === "saved-tab") {
+                stopAutoRefresh();
+                loadSavedItems();
             }
             if (btn.dataset.tab === "groups-tab") {
                 loadGroups();
@@ -206,7 +210,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const profileBioInput = document.getElementById("profile-bio-input");
     let selectedAvatarBase64 = null;
 
-    document.getElementById("open-profile-btn").addEventListener("click", () => {
+    document.getElementById("open-profile-btn").addEventListener("click", async () => {
         accountMenu.classList.add("hidden");
         profileModal.classList.remove("hidden");
         profileBioInput.value = currentBio;
@@ -217,6 +221,19 @@ document.addEventListener("DOMContentLoaded", () => {
         } else {
             editAvatarPreview.classList.add("hidden");
         }
+
+        // Profil istatistiklerini güncelle
+        const statSaved = document.getElementById("stat-saved");
+        if (statSaved) statSaved.textContent = getSavedIds().length;
+        try {
+            const [pRes, gRes] = await Promise.all([fetch("/api/posts?type=post"), fetch("/api/groups")]);
+            const posts = await pRes.json();
+            const groups = await gRes.json();
+            const statPosts = document.getElementById("stat-posts");
+            const statGroups = document.getElementById("stat-groups");
+            if (statPosts) statPosts.textContent = posts.filter(p => p.username === currentUser).length;
+            if (statGroups) statGroups.textContent = groups.filter(g => g.joined).length;
+        } catch {}
     });
 
     document.getElementById("close-profile-modal").addEventListener("click", () => {
@@ -497,7 +514,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 playSound("like");
                 const span = btn.querySelector("span");
                 if (act === "like") span.textContent = data.likes;
-                if (act === "save") { span.textContent = data.saves; showToast("Gönderi kaydedildi! 🔖"); }
+                if (act === "save") {
+                    span.textContent = data.saves;
+                    toggleSavedId(id);
+                    showToast("Kaydedilenler güncellendi! 🔖");
+                }
                 if (act === "share") {
                     span.textContent = data.shares;
                     navigator.clipboard?.writeText(window.location.href);
@@ -786,7 +807,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     chatInput.addEventListener("input", () => {
-        if (!activeGroupId) return;
+        if (!activeGroupId || !getSettings().typing) return;
         clearTimeout(typingTimeout);
         typingTimeout = setTimeout(() => {
             fetch(`/api/groups/${activeGroupId}/typing`, { method: "POST" }).catch(() => {});
@@ -889,7 +910,6 @@ document.addEventListener("DOMContentLoaded", () => {
     let currentGifQuery = "";
     const GIF_LIMIT = 50;
 
-    // "Daha Fazla Göster" butonunu dinamik olarak oluştur
     const loadMoreGifsBtn = document.createElement("button");
     loadMoreGifsBtn.type = "button";
     loadMoreGifsBtn.className = "btn btn-outline btn-sm full-width hidden";
@@ -956,10 +976,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 gifResults.appendChild(img);
             });
 
-            // Sonraki sayfa için offset'i artır
             gifOffset += data.data.length;
 
-            // Eğer gelen sayı limite eşitse daha fazla GIF olabilir
             if (data.data.length === GIF_LIMIT) {
                 loadMoreGifsBtn.classList.remove("hidden");
             } else {
@@ -987,7 +1005,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // --- 7. BİLDİRİMLER ---
     document.getElementById("notif-btn").addEventListener("click", async () => {
-        playSound("notif");
+        if (getSettings().notifSounds) playSound("notif");
         const panel = document.getElementById("notif-panel");
         panel.classList.toggle("hidden");
         if (!panel.classList.contains("hidden")) {
@@ -997,6 +1015,138 @@ document.addEventListener("DOMContentLoaded", () => {
             list.innerHTML = notifs.length
                 ? notifs.map(n => `<div class="notif-item">${n.message}</div>`).join("")
                 : `<div class="muted small">Henüz bildirim yok.</div>`;
+        }
+    });
+
+    // --- 8. FAZ 1: AYARLAR MENÜSÜ ---
+    const defaultSettings = {
+        sounds: true,
+        notifSounds: true,
+        animations: true,
+        typing: true,
+        theme: localStorage.getItem("simpletalk_theme") || "dark"
+    };
+
+    function getSettings() {
+        try {
+            return { ...defaultSettings, ...JSON.parse(localStorage.getItem("simpletalk_settings") || "{}") };
+        } catch {
+            return { ...defaultSettings };
+        }
+    }
+
+    function applySettings(s) {
+        soundEnabled = s.sounds;
+        document.getElementById("sound-toggle").textContent = s.sounds ? "🔊" : "🔇";
+        htmlEl.setAttribute("data-theme", s.theme);
+        themeBtn.textContent = s.theme === "dark" ? "🌙" : "☀️";
+        document.body.style.scrollBehavior = s.animations ? "smooth" : "auto";
+    }
+
+    const settingsModal = document.getElementById("settings-modal");
+    document.getElementById("settings-btn")?.addEventListener("click", () => {
+        const s = getSettings();
+        document.getElementById("setting-sounds").checked = s.sounds;
+        document.getElementById("setting-notif-sounds").checked = s.notifSounds;
+        document.getElementById("setting-animations").checked = s.animations;
+        document.getElementById("setting-typing").checked = s.typing;
+        document.getElementById("setting-theme").value = s.theme;
+        settingsModal.classList.remove("hidden");
+        playSound("click");
+    });
+
+    document.getElementById("close-settings-modal")?.addEventListener("click", () => {
+        settingsModal.classList.add("hidden");
+    });
+
+    document.getElementById("save-settings-btn")?.addEventListener("click", () => {
+        const s = {
+            sounds: document.getElementById("setting-sounds").checked,
+            notifSounds: document.getElementById("setting-notif-sounds").checked,
+            animations: document.getElementById("setting-animations").checked,
+            typing: document.getElementById("setting-typing").checked,
+            theme: document.getElementById("setting-theme").value
+        };
+        localStorage.setItem("simpletalk_settings", JSON.stringify(s));
+        localStorage.setItem("simpletalk_theme", s.theme);
+        applySettings(s);
+        settingsModal.classList.add("hidden");
+        showToast("Ayarlar kaydedildi ✅");
+    });
+
+    applySettings(getSettings());
+
+    // --- 9. FAZ 1: KAYDEDİLENLER ---
+    function getSavedIds() {
+        try { return JSON.parse(localStorage.getItem("simpletalk_saved_ids") || "[]"); }
+        catch { return []; }
+    }
+
+    function toggleSavedId(id) {
+        const ids = getSavedIds();
+        const strId = String(id);
+        const idx = ids.indexOf(strId);
+        if (idx === -1) { ids.push(strId); }
+        else { ids.splice(idx, 1); }
+        localStorage.setItem("simpletalk_saved_ids", JSON.stringify(ids));
+    }
+
+    async function loadSavedItems() {
+        const list = document.getElementById("saved-list");
+        if (!list) return;
+        list.innerHTML = `<div class="card glass muted small">Yükleniyor...</div>`;
+
+        const savedIds = getSavedIds();
+        if (!savedIds.length) {
+            list.innerHTML = `<div class="card glass muted">Henüz kaydedilmiş gönderi, foto veya Shorts yok.</div>`;
+            return;
+        }
+
+        const [pRes, sRes] = await Promise.all([
+            fetch("/api/posts?type=post"),
+            fetch("/api/posts?type=short")
+        ]);
+        const allItems = [...(await pRes.json()), ...(await sRes.json())];
+        const savedItems = allItems.filter(item => savedIds.includes(String(item.id)));
+
+        list.innerHTML = "";
+        if (!savedItems.length) {
+            list.innerHTML = `<div class="card glass muted">Kaydedilen içerik bulunamadı.</div>`;
+            return;
+        }
+
+        savedItems.forEach(p => {
+            const card = document.createElement("article");
+            card.className = "card glass";
+            let mediaHtml = "";
+            if (p.media_url) {
+                const isVideo = /\.(mp4|webm|mov)$/i.test(p.media_url) || p.media_url.startsWith("data:video/");
+                mediaHtml = isVideo
+                    ? `<video src="${p.media_url}" controls class="post-media-preview"></video>`
+                    : `<img src="${p.media_url}" class="post-media-preview">`;
+            }
+            card.innerHTML = `
+                <div class="post-header">
+                    <div class="post-header-left">
+                        <strong>@${p.username}</strong>
+                        <div class="muted small">${p.created_at || ""}</div>
+                    </div>
+                    <button class="btn btn-outline btn-sm remove-saved-btn" data-id="${p.id}">🗑️ Kaldır</button>
+                </div>
+                <p>${p.content || ""}</p>
+                ${mediaHtml}
+            `;
+            list.appendChild(card);
+        });
+    }
+
+    document.body.addEventListener("click", (e) => {
+        const removeBtn = e.target.closest(".remove-saved-btn");
+        if (removeBtn) {
+            toggleSavedId(removeBtn.dataset.id);
+            playSound("delete");
+            showToast("Kaydedilenlerden çıkarıldı.");
+            loadSavedItems();
         }
     });
 
