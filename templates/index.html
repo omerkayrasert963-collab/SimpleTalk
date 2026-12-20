@@ -140,10 +140,17 @@
                         <div id="typing-indicator" class="typing-indicator hidden">yazıyor...</div>
                     </div>
                     <div class="chat-header-actions">
+                        <button type="button" id="export-chat-btn" class="btn btn-outline btn-sm" title="Sohbeti .txt Olarak İndir">📥 .TXT</button>
                         <button id="leave-group-btn" class="btn btn-outline btn-sm" title="Gruptan Ayrıl">🚪 Ayrıl</button>
                         <button id="delete-group-btn" class="btn btn-danger btn-sm hidden" title="Grubu Sil">🗑️ Grubu Sil</button>
                         <button id="close-chat-btn" class="btn btn-outline btn-sm">Kapat</button>
                     </div>
+                </div>
+
+                <!-- SABİTLENEN MESAJ ÇUBUĞU -->
+                <div id="pinned-message-bar" class="pinned-message-bar hidden">
+                    <span id="pinned-message-text" class="pinned-message-text"></span>
+                    <button type="button" id="unpin-message-btn" class="icon-btn unpin-btn" title="Sabitlemeyi Kaldır">✕</button>
                 </div>
 
                 <!-- SOHBET İÇİ MESAJ ARAMA (Faz 3) -->
