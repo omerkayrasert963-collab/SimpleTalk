@@ -460,7 +460,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 : "";
 
             const commentsHtml = (p.comments || []).map(c =>
-                `<div class="comment-item"><strong>@${c.username}:</strong> ${c.text}</div>`
+                `<div class="comment-item"><strong class="clickable-username" data-username="${c.username}">@${c.username}:</strong> ${c.text}</div>`
             ).join("");
 
             card.innerHTML = `
@@ -468,7 +468,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     <div class="post-header-left">
                         <div class="avatar">${avatarHtml}</div>
                         <div>
-                            <strong>@${p.username}</strong>
+                            <strong class="clickable-username" data-username="${p.username}">@${p.username}</strong>
                             <div class="muted small">${p.created_at}</div>
                         </div>
                     </div>
@@ -598,7 +598,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 playSound("msg");
                 const div = document.createElement("div");
                 div.className = "comment-item";
-                div.innerHTML = `<strong>@${data.username}:</strong> ${data.text}`;
+                div.innerHTML = `<strong class="clickable-username" data-username="${data.username}">@${data.username}:</strong> ${data.text}`;
                 box.querySelector(".comments-list").appendChild(div);
                 input.value = "";
             }
@@ -713,7 +713,6 @@ document.addEventListener("DOMContentLoaded", () => {
             `;
             list.appendChild(card);
 
-            // Okunmamış mesaj sayacı kontrolü
             fetch(`/api/groups/${g.id}/messages`)
                 .then(r => r.json())
                 .then(msgs => {
@@ -820,16 +819,16 @@ document.addEventListener("DOMContentLoaded", () => {
             let bodyHtml = "";
             let pinPreview = "";
             if (m.msg_type === "image" || m.msg_type === "gif") {
-                bodyHtml = `<strong>@${m.username}</strong><img src="${m.content}">`;
+                bodyHtml = `<strong class="clickable-username" data-username="${m.username}">@${m.username}</strong><img src="${m.content}">`;
                 pinPreview = `@${m.username}: [Görsel / GIF]`;
             } else if (m.msg_type === "video") {
-                bodyHtml = `<strong>@${m.username}</strong><video src="${m.content}" controls></video>`;
+                bodyHtml = `<strong class="clickable-username" data-username="${m.username}">@${m.username}</strong><video src="${m.content}" controls></video>`;
                 pinPreview = `@${m.username}: [Video]`;
             } else if (m.msg_type === "audio" || String(m.content || "").startsWith("data:audio/")) {
-                bodyHtml = `<strong>@${m.username}</strong><audio src="${m.content}" controls></audio>`;
+                bodyHtml = `<strong class="clickable-username" data-username="${m.username}">@${m.username}</strong><audio src="${m.content}" controls></audio>`;
                 pinPreview = `@${m.username}: [Sesli Mesaj]`;
             } else {
-                bodyHtml = `<strong>@${m.username}:</strong> ${m.content}`;
+                bodyHtml = `<strong class="clickable-username" data-username="${m.username}">@${m.username}:</strong> ${m.content}`;
                 pinPreview = `@${m.username}: ${String(m.content || "").slice(0, 120)}`;
             }
 
@@ -1398,7 +1397,7 @@ document.addEventListener("DOMContentLoaded", () => {
             card.innerHTML = `
                 <div class="post-header">
                     <div class="post-header-left">
-                        <strong>@${p.username}</strong>
+                        <strong class="clickable-username" data-username="${p.username}">@${p.username}</strong>
                         <div class="muted small">${p.created_at || ""}</div>
                     </div>
                     <button class="btn btn-outline btn-sm remove-saved-btn" data-id="${p.id}">🗑️ Kaldır</button>
@@ -1798,6 +1797,114 @@ document.addEventListener("DOMContentLoaded", () => {
         if (pEl) pEl.textContent = nextTxt.trim();
         playSound("click");
         showToast("Gönderi güncellendi ✏️");
+    });
+
+    // --- 14B. PROFİL VE ARAYÜZ (@kullanici Önizleme Modalı & Klavye Kısayolları) ---
+    const userPreviewModal = document.getElementById("user-preview-modal");
+    let previewedUsername = "";
+
+    async function openUserPreview(username) {
+        if (!username || !userPreviewModal) return;
+        previewedUsername = username;
+
+        const handleEl = document.getElementById("preview-user-handle");
+        const avatarEl = document.getElementById("preview-user-avatar");
+        const bioEl = document.getElementById("preview-user-bio");
+        const metaEl = document.getElementById("preview-user-meta");
+        const postsStatEl = document.getElementById("preview-stat-posts");
+        const commentsStatEl = document.getElementById("preview-stat-comments");
+
+        if (handleEl) handleEl.textContent = `@${username}`;
+        if (avatarEl) {
+            avatarEl.innerHTML = username.slice(0, 2).toUpperCase();
+        }
+        if (bioEl) {
+            bioEl.textContent = (username === currentUser && currentBio)
+                ? currentBio
+                : "Biyografi bilgisi bulunmuyor.";
+        }
+        if (metaEl) {
+            metaEl.textContent = username === currentUser ? "● Senin Profilin" : "SimpleTalk Üyesi";
+        }
+        if (postsStatEl) postsStatEl.textContent = "0";
+        if (commentsStatEl) commentsStatEl.textContent = "0";
+
+        userPreviewModal.classList.remove("hidden");
+        playSound("click");
+
+        try {
+            const [pRes, sRes] = await Promise.all([
+                fetch("/api/posts?type=post"),
+                fetch("/api/posts?type=short")
+            ]);
+            const allPosts = [...(await pRes.json()), ...(await sRes.json())];
+            const userPosts = allPosts.filter(p => p.username === username);
+            let commentCount = 0;
+            allPosts.forEach(p => {
+                (p.comments || []).forEach(c => {
+                    if (c.username === username) commentCount += 1;
+                });
+            });
+
+            if (postsStatEl) postsStatEl.textContent = userPosts.length;
+            if (commentsStatEl) commentsStatEl.textContent = commentCount;
+
+            const foundAvatar = userPosts.find(p => p.avatar)?.avatar || (username === currentUser ? currentAvatar : "");
+            if (avatarEl && foundAvatar) {
+                avatarEl.innerHTML = `<img src="${foundAvatar}" alt="${username}">`;
+            }
+        } catch {}
+    }
+
+    document.getElementById("close-user-preview-modal")?.addEventListener("click", () => {
+        userPreviewModal?.classList.add("hidden");
+    });
+
+    document.getElementById("preview-filter-posts-btn")?.addEventListener("click", () => {
+        if (!previewedUsername) return;
+        userPreviewModal?.classList.add("hidden");
+        const feedTabBtn = document.querySelector('.nav-tab[data-tab="feed-tab"]');
+        feedTabBtn?.click();
+        if (feedSearchInput) {
+            feedSearchInput.value = previewedUsername;
+            applyFeedSearchAndFilter();
+            feedSearchInput.focus();
+        }
+    });
+
+    document.body.addEventListener("click", (e) => {
+        const userEl = e.target.closest(".clickable-username");
+        if (userEl?.dataset.username) {
+            e.stopPropagation();
+            openUserPreview(userEl.dataset.username);
+        }
+    });
+
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+            [authModal, profileModal, settingsModal, shareModal, userPreviewModal].forEach(m => {
+                m?.classList.add("hidden");
+            });
+            accountMenu?.classList.add("hidden");
+            document.getElementById("notif-panel")?.classList.add("hidden");
+            emojiPicker?.classList.add("hidden");
+            gifPicker?.classList.add("hidden");
+            return;
+        }
+
+        const tag = document.activeElement?.tagName;
+        const isTypingField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable;
+        if (e.key === "/" && !isTypingField && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const chatBoxVisible = !document.getElementById("chat-box")?.classList.contains("hidden");
+            const feedTabVisible = !document.getElementById("feed-tab")?.classList.contains("hidden");
+            if (chatBoxVisible && chatSearchInput) {
+                e.preventDefault();
+                chatSearchInput.focus();
+            } else if (feedTabVisible && feedSearchInput) {
+                e.preventDefault();
+                feedSearchInput.focus();
+            }
+        }
     });
 
     // --- Başlangıç ---
