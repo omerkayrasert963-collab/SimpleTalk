@@ -243,6 +243,44 @@ body {
     border: 3px solid #38bdf8;
 }
 
+.clickable-username {
+    cursor: pointer;
+    transition: color 0.15s;
+}
+
+.clickable-username:hover {
+    color: #38bdf8;
+    text-decoration: underline;
+}
+
+.user-preview-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.preview-avatar-lg {
+    width: 52px;
+    height: 52px;
+    font-size: 18px;
+}
+
+.user-preview-bio {
+    margin-bottom: 12px;
+    line-height: 1.45;
+}
+
+.user-preview-stats {
+    display: flex;
+    justify-content: space-around;
+    text-align: center;
+    padding: 10px;
+    border-radius: 10px;
+    background: var(--hover-bg);
+    margin-bottom: 12px;
+}
+
 /* --- 5. KONTEYNER, KARTLAR VE BUTONLAR --- */
 .container {
     max-width: 740px;
