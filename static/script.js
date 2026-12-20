@@ -825,7 +825,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // --- 6C. SİTE İÇİ GIF ARAMA ---
+    // --- 6C. SİTE İÇİ GIF ARAMA (GIPHY API) ---
     const gifPicker = document.getElementById("gif-picker");
     const gifResults = document.getElementById("gif-results");
     document.getElementById("gif-toggle-btn").addEventListener("click", () => {
@@ -841,15 +841,15 @@ document.addEventListener("DOMContentLoaded", () => {
         const q = document.getElementById("gif-search-input").value.trim() || "funny";
         gifResults.innerHTML = `<p class="muted small">GIF'ler aranıyor...</p>`;
         try {
-            const res = await fetch(`https://tenor.googleapis.com/v2/search?q=${encodeURIComponent(q)}&key=LIVDSRZULELA&limit=12`);
+            const res = await fetch(`https://api.giphy.com/v1/gifs/search?api_key=Rb8jpSF7Cgl3zteg35BAISKccNb2QoQj&q=${encodeURIComponent(q)}&limit=12&rating=g`);
             const data = await res.json();
             gifResults.innerHTML = "";
-            if (!data.results || data.results.length === 0) {
+            if (!data.data || data.data.length === 0) {
                 gifResults.innerHTML = `<p class="muted small">Sonuç bulunamadı.</p>`;
                 return;
             }
-            data.results.forEach(item => {
-                const url = item.media_formats?.tinygif?.url || item.media_formats?.gif?.url;
+            data.data.forEach(item => {
+                const url = item.images?.fixed_height_small?.url || item.images?.original?.url;
                 if (!url) return;
                 const img = document.createElement("img");
                 img.src = url;
