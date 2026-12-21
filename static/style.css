@@ -302,6 +302,21 @@ body {
     text-decoration: underline;
 }
 
+/* @kullanici etiketleri */
+.mention-tag {
+    color: #38bdf8;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0 2px;
+    border-radius: 4px;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.mention-tag:hover {
+    background: rgba(56, 189, 248, 0.16);
+    text-decoration: underline;
+}
+
 .user-preview-header {
     display: flex;
     align-items: center;
@@ -427,6 +442,10 @@ body {
     width: auto;
 }
 
+#load-more-posts-btn {
+    margin: 6px 0 22px;
+}
+
 /* --- 6. GÖNDERİ KARTI --- */
 .post-header {
     display: flex;
@@ -503,6 +522,27 @@ img.post-media-preview {
 .action-btn:hover { background: var(--hover-bg); color: var(--text-main); }
 .action-btn:active { transform: scale(1.18); }
 
+/* Kalıcı aktif beğeni / favori / kaydet buton durumları */
+.action-btn.active {
+    background: rgba(56, 189, 248, 0.14);
+    color: #38bdf8;
+}
+
+.action-btn.active[data-act="like"] {
+    background: rgba(244, 63, 94, 0.16);
+    color: #fb7185;
+}
+
+.action-btn.active[data-act="favorite"] {
+    background: rgba(250, 204, 21, 0.16);
+    color: #facc15;
+}
+
+.action-btn.active[data-act="save"] {
+    background: rgba(99, 102, 241, 0.18);
+    color: #818cf8;
+}
+
 .action-btn.pulse-once {
     animation: stBtnPulse 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -540,7 +580,14 @@ img.post-media-preview {
 .comment-form {
     display: flex;
     gap: 8px;
+    align-items: center;
     margin-top: 8px;
+}
+
+.comment-emoji-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
 }
 
 .shorts-grid {
@@ -666,6 +713,24 @@ img.post-media-preview {
 
 .chat-msg.highlight-msg {
     animation: stMsgHighlight 0.9s ease;
+}
+
+/* Gerçek alıntı (reply_to) kutusu */
+.reply-quote {
+    font-size: 12px;
+    padding: 5px 8px;
+    margin-bottom: 6px;
+    border-left: 3px solid #38bdf8;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    cursor: pointer;
+    opacity: 0.92;
+    transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.reply-quote:hover {
+    background: rgba(255, 255, 255, 0.18);
+    opacity: 1;
 }
 
 .chat-msg img, .chat-msg video {
