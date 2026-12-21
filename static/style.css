@@ -285,6 +285,24 @@ a:focus-visible {
     border-color: var(--glass-border);
 }
 
+.recent-account-chip {
+    background: var(--hover-bg);
+    border: 1px solid var(--glass-border);
+    color: var(--text-main);
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.16s, border-color 0.16s, transform 0.14s;
+}
+
+.recent-account-chip:hover {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: #38bdf8;
+    transform: translateY(-1px);
+}
+
 .profile-avatar-editor {
     display: flex;
     flex-direction: column;
