@@ -4,7 +4,7 @@ import time
 import sqlite3
 import base64
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from flask import Flask, render_template, request, jsonify, session
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -31,10 +31,15 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "simpletalk-dev-secret-key-2026")
+app.permanent_session_lifetime = timedelta(days=30)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-if os.environ.get("FLASK_ENV") == "production" or DATABASE_URL:
+
+_secure_env = (os.environ.get("SESSION_COOKIE_SECURE") or "").strip().lower()
+if _secure_env in {"1", "true", "yes"} or (
+    os.environ.get("FLASK_ENV") == "production" and _secure_env != "false"
+):
     app.config["SESSION_COOKIE_SECURE"] = True
 
 
@@ -307,6 +312,7 @@ def current_username():
 def current_actor_key():
     if session.get("username"):
         return f"user:{session['username'].lower()}"
+    session.permanent = True
     if "guest_actor_id" not in session:
         session["guest_actor_id"] = uuid.uuid4().hex
     return f"guest:{session['guest_actor_id']}"
@@ -483,6 +489,7 @@ def api_register():
             VALUES (?, ?, '', '', ?)
         """, (username, generate_password_hash(password), datetime.now().strftime("%Y-%m-%d %H:%M")))
         conn.commit()
+    session.permanent = True
     session["username"] = username
     add_notification(f"@{username} SimpleTalk'a katıldı!")
     return jsonify({"success": True, "username": username})
@@ -503,6 +510,7 @@ def api_login():
             record_failed_login(ip_key)
             return jsonify({"success": False, "message": "Kullanıcı adı veya şifre hatalı."})
     clear_failed_logins(ip_key)
+    session.permanent = True
     session["username"] = user["username"]
     return jsonify({"success": True, "username": user["username"]})
 
@@ -554,6 +562,7 @@ def api_update_account():
         )
         conn.commit()
 
+    session.permanent = True
     session["username"] = new_username
     return jsonify({"success": True, "username": new_username})
 
@@ -857,6 +866,7 @@ def api_groups():
 
 @app.route("/api/groups/<int:group_id>/join", methods=["POST"])
 def api_join_group(group_id):
+    session.permanent = True
     joined = set(session.get("joined_groups", []))
     first_time = group_id not in joined
     joined.add(group_id)
@@ -907,8 +917,17 @@ def api_group_messages(group_id):
                     url = save_uploaded_file(f)
                 except ValueError as ve:
                     return jsonify({"success": False, "message": str(ve)}), 400
-                mime = f.mimetype or ""
-                msg_type = "video" if mime.startswith("video/") else "image"
+                mime = (f.mimetype or "").lower()
+                ext = os.path.splitext(f.filename or "")[1].lower()
+                if mime.startswith("video/") or ext in {".mp4", ".webm", ".mov"}:
+                    msg_type = "video"
+                elif mime.startswith("audio/") or ext in {".ogg", ".mp3", ".wav", ".m4a"}:
+                    msg_type = "audio"
+                elif ext == ".gif" or mime == "image/gif":
+                    msg_type = "gif"
+                else:
+                    msg_type = "image"
+
                 raw_reply_id = (request.form.get("reply_to_id") or "").strip()
                 reply_to_id = int(raw_reply_id) if raw_reply_id.isdigit() else None
                 reply_to_preview = (request.form.get("reply_to_preview") or "").strip()[:120]
