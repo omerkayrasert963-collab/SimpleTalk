@@ -166,7 +166,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function blockUserLocal(username) {
-        const clean = String(username || "").trim().lstrip ? String(username || "").trim() : String(username || "").trim();
+        const clean = String(username || "").trim();
         const lower = clean.toLowerCase();
         if (!lower || lower === String(currentUser || "").toLowerCase()) return false;
         const curr = getBlockedUsers();
@@ -447,6 +447,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let currentUser = null;
     let currentAvatar = "";
     let currentBio = "";
+    const RECENT_ACCOUNTS_KEY = "simpletalk_recent_accounts";
     const authModal = document.getElementById("auth-modal");
     const loginForm = document.getElementById("login-form");
     const registerForm = document.getElementById("register-form");
@@ -454,6 +455,57 @@ document.addEventListener("DOMContentLoaded", () => {
     const strengthText = document.getElementById("password-strength");
     const allowWeak = document.getElementById("allow-weak-password");
     let currentStrength = "weak";
+
+    function getRecentAccounts() {
+        try {
+            const list = JSON.parse(localStorage.getItem(RECENT_ACCOUNTS_KEY) || "[]");
+            return Array.isArray(list) ? list.map(u => String(u).trim()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function rememberAccount(username) {
+        const clean = String(username || "").trim();
+        if (!clean) return;
+        const next = [clean, ...getRecentAccounts().filter(u => u.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+        localStorage.setItem(RECENT_ACCOUNTS_KEY, JSON.stringify(next));
+        renderRecentAccounts();
+    }
+
+    function renderRecentAccounts() {
+        const box = document.getElementById("recent-accounts-box");
+        const listEl = document.getElementById("recent-accounts-list");
+        if (!box || !listEl) return;
+        const accounts = getRecentAccounts();
+        if (!accounts.length) {
+            box.classList.add("hidden");
+            listEl.innerHTML = "";
+            return;
+        }
+        box.classList.remove("hidden");
+        listEl.innerHTML = accounts.map(u => {
+            const isCurr = currentUser && currentUser.toLowerCase() === u.toLowerCase();
+            return `<button type="button" class="recent-account-chip" data-username="${escapeHtml(u)}">@${escapeHtml(u)}${isCurr ? " (aktif)" : ""}</button>`;
+        }).join("");
+    }
+
+    document.getElementById("recent-accounts-list")?.addEventListener("click", (e) => {
+        const chip = e.target.closest(".recent-account-chip");
+        if (!chip) return;
+        const uname = chip.dataset.username || "";
+        loginForm?.classList.remove("hidden");
+        registerForm?.classList.add("hidden");
+        const loginUserInput = document.getElementById("login-username");
+        const loginPassInput = document.getElementById("login-password");
+        if (loginUserInput) loginUserInput.value = uname;
+        if (loginPassInput) {
+            loginPassInput.value = "";
+            loginPassInput.focus();
+        }
+        playSound("click");
+        showToast(`@${uname} seçildi, şifreni girerek devam edebilirsin.`);
+    });
 
     async function checkMe() {
         const res = await fetch("/api/me");
@@ -470,6 +522,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const loggedIn = document.getElementById("logged-in-view");
 
         if (currentUser) {
+            rememberAccount(currentUser);
             document.getElementById("account-username-display").textContent = `@${currentUser}`;
             bioDisplay.textContent = currentBio || "Henüz biyografi eklenmemiş.";
             if (currentAvatar && isSafeMediaUrl(currentAvatar)) {
@@ -493,6 +546,7 @@ document.addEventListener("DOMContentLoaded", () => {
             bubbleImg.classList.add("hidden");
             loggedOut.classList.remove("hidden");
             loggedIn.classList.add("hidden");
+            renderRecentAccounts();
         }
         await syncUserCollectionsFromServer();
     }
@@ -502,17 +556,22 @@ document.addEventListener("DOMContentLoaded", () => {
         authModal?.classList.remove("hidden");
         loginForm?.classList.remove("hidden");
         registerForm?.classList.add("hidden");
+        renderRecentAccounts();
     }
 
-    document.getElementById("open-login-btn")?.addEventListener("click", openLoginModal);
-    document.getElementById("switch-account-btn")?.addEventListener("click", openLoginModal);
-
-    document.getElementById("open-register-btn")?.addEventListener("click", () => {
+    function openRegisterModal() {
         accountMenu?.classList.add("hidden");
         authModal?.classList.remove("hidden");
         registerForm?.classList.remove("hidden");
         loginForm?.classList.add("hidden");
-    });
+        renderRecentAccounts();
+    }
+
+    document.getElementById("open-login-btn")?.addEventListener("click", openLoginModal);
+    document.getElementById("switch-account-btn")?.addEventListener("click", openLoginModal);
+    document.getElementById("open-register-btn")?.addEventListener("click", openRegisterModal);
+    document.getElementById("go-to-register-btn")?.addEventListener("click", openRegisterModal);
+    document.getElementById("go-to-login-btn")?.addEventListener("click", openLoginModal);
 
     document.getElementById("close-modal")?.addEventListener("click", () => authModal?.classList.add("hidden"));
 
@@ -549,6 +608,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         const data = await res.json();
         if (data.success) {
+            if (data.username) rememberAccount(data.username);
             playSound("notif");
             showToast("Hesap bilgileri güncellendi ✅");
             accountInfoModal?.classList.add("hidden");
@@ -673,6 +733,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         const data = await res.json();
         if (data.success) {
+            rememberAccount(data.username);
             playSound("notif");
             showToast(`Hoş geldin @${data.username}!`);
             authModal?.classList.add("hidden");
@@ -696,6 +757,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         const data = await res.json();
         if (data.success) {
+            rememberAccount(data.username);
             playSound("post");
             showToast(`Giriş yapıldı: @${data.username}`);
             authModal?.classList.add("hidden");
@@ -2291,7 +2353,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.getElementById("dev-clear-local-btn")?.addEventListener("click", () => {
         if (!confirm("Tarayıcıdaki yerel taslak, ayar ve liste verileri temizlensin mi?")) return;
-        [DRAFT_KEY, STATUS_KEY, SAVED_KEY, FAVORITES_KEY, BLOCKED_KEY, READ_COUNTS_KEY, "simpletalk_settings"].forEach(k => localStorage.removeItem(k));
+        [DRAFT_KEY, STATUS_KEY, SAVED_KEY, FAVORITES_KEY, BLOCKED_KEY, READ_COUNTS_KEY, RECENT_ACCOUNTS_KEY, "simpletalk_settings"].forEach(k => localStorage.removeItem(k));
+        renderRecentAccounts();
         playSound("delete");
         showToast("Yerel veriler temizlendi.");
         applyBlockedFilterToDom();
