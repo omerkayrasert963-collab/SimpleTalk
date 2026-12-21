@@ -106,6 +106,19 @@ document.addEventListener("DOMContentLoaded", () => {
             .replace(/'/g, "&#39;");
     }
 
+    function isSafeMediaUrl(url) {
+        const raw = String(url ?? "").trim();
+        if (!raw) return false;
+        if (raw.startsWith("/")) return true;
+        if (/^data:(image|video|audio)\/[a-zA-Z0-9.+-]+;base64,/i.test(raw)) return true;
+        try {
+            const parsed = new URL(raw, window.location.origin);
+            return parsed.protocol === "https:" || parsed.protocol === "http:";
+        } catch {
+            return false;
+        }
+    }
+
     function formatMentions(rawText) {
         const escaped = escapeHtml(rawText);
         return escaped.replace(/(^|[\s(>])@([a-zA-Z0-9_.-]{2,30})/g, (match, prefix, handle) => {
@@ -129,6 +142,155 @@ document.addEventListener("DOMContentLoaded", () => {
             </div>
         `).join("");
     }
+
+    // --- 1B. ENGELLENEN KULLANICILAR & ŞİKAYET MODERASYONU ---
+    const BLOCKED_KEY = "simpletalk_blocked_users";
+
+    function getBlockedUsers() {
+        try {
+            const arr = JSON.parse(localStorage.getItem(BLOCKED_KEY) || "[]");
+            return Array.isArray(arr) ? arr.map(u => String(u).trim().toLowerCase()).filter(Boolean) : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function setBlockedUsers(list) {
+        const unique = Array.from(new Set(list.map(u => String(u).trim().toLowerCase()).filter(Boolean)));
+        localStorage.setItem(BLOCKED_KEY, JSON.stringify(unique));
+    }
+
+    function isUserBlocked(username) {
+        if (!username) return false;
+        return getBlockedUsers().includes(String(username).trim().toLowerCase());
+    }
+
+    function blockUserLocal(username) {
+        const clean = String(username || "").trim().lstrip ? String(username || "").trim() : String(username || "").trim();
+        const lower = clean.toLowerCase();
+        if (!lower || lower === String(currentUser || "").toLowerCase()) return false;
+        const curr = getBlockedUsers();
+        if (!curr.includes(lower)) {
+            curr.push(lower);
+            setBlockedUsers(curr);
+        }
+        return true;
+    }
+
+    function unblockUserLocal(username) {
+        const lower = String(username || "").trim().toLowerCase();
+        setBlockedUsers(getBlockedUsers().filter(u => u !== lower));
+    }
+
+    const blockedUsersModal = document.getElementById("blocked-users-modal");
+    const blockedUsersListEl = document.getElementById("blocked-users-list");
+
+    function renderBlockedUsersModal() {
+        if (!blockedUsersListEl) return;
+        const blocked = getBlockedUsers();
+        if (!blocked.length) {
+            blockedUsersListEl.innerHTML = `<div class="muted small">Engellenmiş kullanıcı bulunmuyor.</div>`;
+            return;
+        }
+        blockedUsersListEl.innerHTML = blocked.map(u => `
+            <div class="blocked-user-card">
+                <strong>@${escapeHtml(u)}</strong>
+                <button type="button" class="btn btn-outline btn-sm unblock-user-btn" data-username="${escapeHtml(u)}">Engeli Kaldır</button>
+            </div>
+        `).join("");
+    }
+
+    function openBlockedUsersModal() {
+        accountMenu?.classList.add("hidden");
+        renderBlockedUsersModal();
+        blockedUsersModal?.classList.remove("hidden");
+        playSound("click");
+    }
+
+    document.getElementById("open-blocked-modal-btn")?.addEventListener("click", openBlockedUsersModal);
+    document.getElementById("open-blocked-modal-btn-guest")?.addEventListener("click", openBlockedUsersModal);
+    document.getElementById("close-blocked-users-modal")?.addEventListener("click", () => {
+        blockedUsersModal?.classList.add("hidden");
+    });
+
+    blockedUsersListEl?.addEventListener("click", (e) => {
+        const btn = e.target.closest(".unblock-user-btn");
+        if (!btn) return;
+        const uname = btn.dataset.username;
+        unblockUserLocal(uname);
+        playSound("click");
+        showToast(`@${uname} için engel kaldırıldı.`);
+        renderBlockedUsersModal();
+        applyBlockedFilterToDom();
+    });
+
+    function applyBlockedFilterToDom() {
+        document.querySelectorAll("article.card[data-author]").forEach(card => {
+            const author = card.dataset.author || "";
+            card.classList.toggle("hidden", isUserBlocked(author));
+        });
+        document.querySelectorAll("#chat-messages .chat-msg[data-sender]").forEach(msgEl => {
+            const sender = msgEl.dataset.sender || "";
+            msgEl.classList.toggle("hidden", isUserBlocked(sender));
+        });
+    }
+
+    // Şikayet Modalı
+    const reportModal = document.getElementById("report-modal");
+    const reportForm = document.getElementById("report-form");
+    const reportTargetSummary = document.getElementById("report-target-summary");
+    const reportReasonSelect = document.getElementById("report-reason-select");
+    const reportDetailInput = document.getElementById("report-detail-input");
+    let pendingReportTarget = null;
+
+    function openReportModal(target) {
+        if (!reportModal) return;
+        pendingReportTarget = target;
+        if (reportTargetSummary) {
+            reportTargetSummary.textContent = `Hedef: @${target.targetUsername || "kullanici"} (${target.targetType})`;
+        }
+        if (reportReasonSelect) reportReasonSelect.value = "spam";
+        if (reportDetailInput) reportDetailInput.value = "";
+        reportModal.classList.remove("hidden");
+        playSound("click");
+    }
+
+    document.getElementById("close-report-modal")?.addEventListener("click", () => {
+        reportModal?.classList.add("hidden");
+        pendingReportTarget = null;
+    });
+
+    reportForm?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!pendingReportTarget) return;
+        const payload = {
+            target_type: pendingReportTarget.targetType,
+            target_id: pendingReportTarget.targetId,
+            target_username: pendingReportTarget.targetUsername,
+            reason: reportReasonSelect?.value || "other",
+            detail: (reportDetailInput?.value || "").trim()
+        };
+
+        try {
+            const res = await fetch("/api/reports", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success !== false) {
+                playSound("notif");
+                showToast("Şikayetiniz alındı, teşekkürler 🚩");
+            } else {
+                showToast(data.message || "Şikayet gönderilemedi.");
+            }
+        } catch {
+            showToast("Şikayet şu an iletilemedi.");
+        } finally {
+            reportModal?.classList.add("hidden");
+            pendingReportTarget = null;
+        }
+    });
 
     // --- 2. SÜRÜKLENEBİLİR YUVARLAK HESAP BALONU & MENÜ ---
     const bubble = document.getElementById("floating-account");
@@ -310,7 +472,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (currentUser) {
             document.getElementById("account-username-display").textContent = `@${currentUser}`;
             bioDisplay.textContent = currentBio || "Henüz biyografi eklenmemiş.";
-            if (currentAvatar) {
+            if (currentAvatar && isSafeMediaUrl(currentAvatar)) {
                 bubbleImg.src = currentAvatar;
                 bubbleImg.draggable = false;
                 bubbleImg.classList.remove("hidden");
@@ -409,7 +571,7 @@ document.addEventListener("DOMContentLoaded", () => {
         profileModal?.classList.remove("hidden");
         if (profileBioInput) profileBioInput.value = currentBio;
         selectedAvatarBase64 = null;
-        if (currentAvatar && editAvatarPreview) {
+        if (currentAvatar && isSafeMediaUrl(currentAvatar) && editAvatarPreview) {
             editAvatarPreview.src = currentAvatar;
             editAvatarPreview.classList.remove("hidden");
         } else if (editAvatarPreview) {
@@ -442,22 +604,26 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!file) return;
         const reader = new FileReader();
         reader.onload = (ev) => {
-            selectedAvatarBase64 = ev.target.result;
-            if (editAvatarPreview) {
-                editAvatarPreview.src = selectedAvatarBase64;
-                editAvatarPreview.classList.remove("hidden");
+            const val = ev.target.result;
+            if (typeof val === "string" && isSafeMediaUrl(val)) {
+                selectedAvatarBase64 = val;
+                if (editAvatarPreview) {
+                    editAvatarPreview.src = selectedAvatarBase64;
+                    editAvatarPreview.classList.remove("hidden");
+                }
             }
         };
         reader.readAsDataURL(file);
     });
 
     document.getElementById("save-profile-btn")?.addEventListener("click", async () => {
+        const chosenAvatar = selectedAvatarBase64 !== null ? selectedAvatarBase64 : currentAvatar;
         const res = await fetch("/api/profile", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 bio: profileBioInput?.value.trim() || "",
-                avatar: selectedAvatarBase64 !== null ? selectedAvatarBase64 : currentAvatar
+                avatar: isSafeMediaUrl(chosenAvatar) ? chosenAvatar : ""
             })
         });
         const data = await res.json();
@@ -599,9 +765,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const card = document.createElement("article");
         card.className = type === "short" ? "card glass short-card" : "card glass";
         card.dataset.postId = p.id;
+        card.dataset.author = p.username || "";
+        if (isUserBlocked(p.username)) {
+            card.classList.add("hidden");
+        }
 
         let mediaHtml = "";
-        if (p.media_url) {
+        if (p.media_url && isSafeMediaUrl(p.media_url)) {
             const safeUrl = escapeHtml(p.media_url);
             const isVideo = /\.(mp4|webm|mov)$/i.test(p.media_url) || p.media_url.startsWith("data:video/");
             mediaHtml = isVideo
@@ -610,7 +780,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         const safeUser = escapeHtml(p.username);
-        const avatarHtml = p.avatar
+        const avatarHtml = (p.avatar && isSafeMediaUrl(p.avatar))
             ? `<img src="${escapeHtml(p.avatar)}" alt="${safeUser}">`
             : safeUser.slice(0, 2).toUpperCase();
 
@@ -622,13 +792,18 @@ document.addEventListener("DOMContentLoaded", () => {
             ? `<button type="button" class="delete-mini-btn delete-post-btn" data-id="${p.id}" data-type="${type}" title="Gönderiyi Sil">🗑️</button>`
             : "";
 
+        const reportBtnHtml = (!currentUser || p.username !== currentUser)
+            ? `<button type="button" class="report-btn report-post-btn" data-id="${p.id}" data-author="${safeUser}" data-type="${type === "short" ? "short" : "post"}" title="Şikayet Et">🚩</button>`
+            : "";
+
         const editedBadge = p.edited ? ` <span class="muted small">(düzenlendi)</span>` : "";
 
         const isLiked = Boolean(p.liked_by_me);
         const isFav = Boolean(p.favorited_by_me) || getFavoriteIds().includes(String(p.id));
         const isSaved = Boolean(p.saved_by_me) || getSavedIds().includes(String(p.id));
 
-        const commentsHtml = (p.comments || []).map(c =>
+        const visibleComments = (p.comments || []).filter(c => !isUserBlocked(c.username));
+        const commentsHtml = visibleComments.map(c =>
             `<div class="comment-item"><strong class="clickable-username" data-username="${escapeHtml(c.username)}">@${escapeHtml(c.username)}:</strong> ${formatMentions(c.text)}</div>`
         ).join("");
 
@@ -641,14 +816,14 @@ document.addEventListener("DOMContentLoaded", () => {
                         <div class="muted small">${escapeHtml(p.created_at)}${editedBadge}</div>
                     </div>
                 </div>
-                <div class="post-header-actions">${editBtnHtml}${deleteBtnHtml}</div>
+                <div class="post-header-actions">${reportBtnHtml}${editBtnHtml}${deleteBtnHtml}</div>
             </div>
             <p class="post-content-text">${formatMentions(p.content)}</p>
             ${mediaHtml}
             <div class="post-footer">
                 <button class="action-btn ${isLiked ? "active" : ""}" data-act="like" data-id="${p.id}">❤️ <span>${p.likes}</span></button>
                 <button class="action-btn ${isFav ? "active" : ""}" data-act="favorite" data-id="${p.id}">⭐ <span>${p.favorites || 0}</span></button>
-                <button class="action-btn" data-act="toggle-comment" data-id="${p.id}">💬 ${p.comments.length}</button>
+                <button class="action-btn" data-act="toggle-comment" data-id="${p.id}">💬 ${visibleComments.length}</button>
                 <button class="action-btn" data-act="share" data-id="${p.id}">🔗 <span>${p.shares}</span></button>
                 <button class="action-btn ${isSaved ? "active" : ""}" data-act="save" data-id="${p.id}">🔖 <span>${p.saves}</span></button>
             </div>
@@ -844,8 +1019,18 @@ document.addEventListener("DOMContentLoaded", () => {
         playSound("click");
     });
 
-    // Beğen / Favori / Yorum / Paylaş / Kaydet / Gönderi Sil
+    // Şikayet Butonları & Beğen / Favori / Yorum / Paylaş / Kaydet / Gönderi Sil
     document.body.addEventListener("click", async (e) => {
+        const reportPostBtn = e.target.closest(".report-post-btn");
+        if (reportPostBtn) {
+            openReportModal({
+                targetType: reportPostBtn.dataset.type || "post",
+                targetId: Number(reportPostBtn.dataset.id) || null,
+                targetUsername: reportPostBtn.dataset.author || ""
+            });
+            return;
+        }
+
         const delPostBtn = e.target.closest(".delete-post-btn");
         if (delPostBtn) {
             const id = delPostBtn.dataset.id;
@@ -1011,7 +1196,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!res.ok) return;
             const data = await res.json();
             const indicator = document.getElementById("typing-indicator");
-            const others = (data.typing || []).filter(u => u !== currentUser);
+            const others = (data.typing || []).filter(u => u !== currentUser && !isUserBlocked(u));
             if (others.length > 0 && indicator) {
                 indicator.textContent = `${others.join(", ")} yazıyor...`;
                 indicator.classList.remove("hidden");
@@ -1132,9 +1317,12 @@ document.addEventListener("DOMContentLoaded", () => {
             const isSelf = currentUser && m.username === currentUser;
             const div = document.createElement("div");
             div.className = isSelf ? "chat-msg self" : "chat-msg";
+            if (isUserBlocked(m.username)) {
+                div.classList.add("hidden");
+            }
             div.id = `msg-${m.id}`;
             div.dataset.msgId = m.id;
-            div.dataset.sender = m.username;
+            div.dataset.sender = m.username || "";
 
             let replyHtml = "";
             if (m.reply_to_preview || m.reply_to_id) {
@@ -1147,24 +1335,25 @@ document.addEventListener("DOMContentLoaded", () => {
             let pinPreview = "";
             let plainSnippet = "";
             const safeUser = escapeHtml(m.username);
-            const safeContent = escapeHtml(m.content || "");
+            const rawContent = String(m.content || "");
+            const safeUrl = isSafeMediaUrl(rawContent) ? escapeHtml(rawContent) : "";
 
             if (m.msg_type === "image" || m.msg_type === "gif") {
-                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}</strong><img src="${safeContent}" alt="Medya">`;
+                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}</strong>${safeUrl ? `<img src="${safeUrl}" alt="Medya">` : ""}`;
                 pinPreview = `@${m.username}: [Görsel / GIF]`;
                 plainSnippet = `@${m.username}: [Görsel / GIF]`;
             } else if (m.msg_type === "video") {
-                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}</strong><video src="${safeContent}" controls></video>`;
+                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}</strong>${safeUrl ? `<video src="${safeUrl}" controls></video>` : ""}`;
                 pinPreview = `@${m.username}: [Video]`;
                 plainSnippet = `@${m.username}: [Video]`;
-            } else if (m.msg_type === "audio" || String(m.content || "").startsWith("data:audio/")) {
-                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}</strong><audio src="${safeContent}" controls></audio>`;
+            } else if (m.msg_type === "audio" || rawContent.startsWith("data:audio/")) {
+                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}</strong>${safeUrl ? `<audio src="${safeUrl}" controls></audio>` : ""}`;
                 pinPreview = `@${m.username}: [Sesli Mesaj]`;
                 plainSnippet = `@${m.username}: [Sesli Mesaj]`;
             } else {
-                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}:</strong> ${formatMentions(m.content || "")}`;
-                pinPreview = `@${m.username}: ${String(m.content || "").slice(0, 120)}`;
-                plainSnippet = `@${m.username}: ${String(m.content || "").slice(0, 60)}`;
+                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}:</strong> ${formatMentions(rawContent)}`;
+                pinPreview = `@${m.username}: ${rawContent.slice(0, 120)}`;
+                plainSnippet = `@${m.username}: ${rawContent.slice(0, 60)}`;
             }
 
             div.dataset.snippet = plainSnippet;
@@ -1174,12 +1363,16 @@ document.addEventListener("DOMContentLoaded", () => {
             const laughCount = Number(reactions["😂"] || 0);
 
             const safePin = escapeHtml(pinPreview);
+            const safeTextAttr = escapeHtml(rawContent);
             const timeStr = formatTime(m.created_at);
             const editBtn = (isSelf && m.msg_type === "text")
-                ? `<button class="msg-action-btn edit-msg-btn" data-id="${m.id}" data-text="${safeContent}" title="Düzenle">✏️</button>`
+                ? `<button class="msg-action-btn edit-msg-btn" data-id="${m.id}" data-text="${safeTextAttr}" title="Düzenle">✏️</button>`
                 : "";
             const delBtn = isSelf
                 ? `<button class="msg-action-btn del-msg-btn" data-id="${m.id}" title="Sil">🗑️</button>`
+                : "";
+            const reportMsgBtn = (!isSelf)
+                ? `<button class="msg-action-btn report-msg-btn" data-id="${m.id}" data-author="${safeUser}" title="Şikayet Et">🚩</button>`
                 : "";
 
             div.innerHTML = `
@@ -1192,6 +1385,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         <button class="msg-action-btn pin-msg-btn" data-pin="${safePin}" title="Mesajı Sabitle">📌</button>
                         <button class="msg-action-btn react-msg-btn" data-id="${m.id}" data-emoji="❤️" title="Kalp">❤️${heartCount ? ` ${heartCount}` : ""}</button>
                         <button class="msg-action-btn react-msg-btn" data-id="${m.id}" data-emoji="😂" title="Gül">😂${laughCount ? ` ${laughCount}` : ""}</button>
+                        ${reportMsgBtn}
                         ${editBtn}
                         ${delBtn}
                     </span>
@@ -1302,7 +1496,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // --- 12. GELİŞMİŞ MESAJLAŞMA (DB YANITLAMA, KAYDIRMA & ARAMA) ---
-    let activeReplyTarget = null; // { id, preview }
+    let activeReplyTarget = null;
     const replyPreview = document.getElementById("reply-preview");
     const replyPreviewText = document.getElementById("reply-preview-text");
     const chatSearchInput = document.getElementById("chat-search-input");
@@ -1332,6 +1526,10 @@ document.addEventListener("DOMContentLoaded", () => {
     function applyChatSearchFilter() {
         const q = chatSearchInput?.value.trim().toLowerCase() || "";
         document.querySelectorAll("#chat-messages .chat-msg").forEach(msgEl => {
+            if (isUserBlocked(msgEl.dataset.sender || "")) {
+                msgEl.style.display = "none";
+                return;
+            }
             msgEl.style.display = (!q || msgEl.textContent.toLowerCase().includes(q)) ? "" : "none";
         });
     }
@@ -1343,6 +1541,16 @@ document.addEventListener("DOMContentLoaded", () => {
         if (quoteEl) {
             e.stopPropagation();
             scrollToQuotedMessage(quoteEl.dataset.replyId);
+            return;
+        }
+
+        const reportMsgBtn = e.target.closest(".report-msg-btn");
+        if (reportMsgBtn) {
+            openReportModal({
+                targetType: "message",
+                targetId: Number(reportMsgBtn.dataset.id) || null,
+                targetUsername: reportMsgBtn.dataset.author || ""
+            });
             return;
         }
 
@@ -1740,7 +1948,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             data.data.forEach(item => {
                 const url = item.images?.fixed_height_small?.url || item.images?.original?.url;
-                if (!url) return;
+                if (!url || !isSafeMediaUrl(url)) return;
                 const img = document.createElement("img");
                 img.src = url;
                 img.className = "gif-result-item";
@@ -2067,7 +2275,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (chk) chk.checked = Boolean(ds.debugToasts);
         const summary = document.getElementById("dev-session-summary");
         if (summary) {
-            summary.textContent = `Kullanıcı: ${currentUser ? "@" + currentUser : "Misafir"} • Kaydedilen: ${getSavedIds().length} • Favori: ${getFavoriteIds().length}`;
+            summary.textContent = `Kullanıcı: ${currentUser ? "@" + currentUser : "Misafir"} • Kaydedilen: ${getSavedIds().length} • Favori: ${getFavoriteIds().length} • Engelli: ${getBlockedUsers().length}`;
         }
         devModal?.classList.remove("hidden");
         playSound("click");
@@ -2083,9 +2291,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.getElementById("dev-clear-local-btn")?.addEventListener("click", () => {
         if (!confirm("Tarayıcıdaki yerel taslak, ayar ve liste verileri temizlensin mi?")) return;
-        [DRAFT_KEY, STATUS_KEY, SAVED_KEY, FAVORITES_KEY, READ_COUNTS_KEY, "simpletalk_settings"].forEach(k => localStorage.removeItem(k));
+        [DRAFT_KEY, STATUS_KEY, SAVED_KEY, FAVORITES_KEY, BLOCKED_KEY, READ_COUNTS_KEY, "simpletalk_settings"].forEach(k => localStorage.removeItem(k));
         playSound("delete");
         showToast("Yerel veriler temizlendi.");
+        applyBlockedFilterToDom();
     });
 
     // --- 10. PAYLAŞIM MENÜSÜ ---
@@ -2132,7 +2341,7 @@ document.addEventListener("DOMContentLoaded", () => {
             await navigator.clipboard.writeText(`${currentShareText} ${currentShareUrl}`);
             showToast("Link kopyalandı! Instagram açılıyor 📸");
         } catch {}
-        window.open("https://www.instagram.com/", "_blank", "noopener");
+        window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
     });
 
     document.getElementById("share-account-btn")?.addEventListener("click", () => {
@@ -2190,7 +2399,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.body.addEventListener("click", (e) => {
         const img = e.target.closest("img.post-media-preview, .chat-msg img");
-        if (img && img.src && lightboxModal && lightboxImg) {
+        if (img && img.src && isSafeMediaUrl(img.src) && lightboxModal && lightboxImg) {
             lightboxImg.src = img.src;
             lightboxModal.classList.remove("hidden");
             playSound("click");
@@ -2283,6 +2492,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const mode = feedFilterSelect?.value || "all";
 
         document.querySelectorAll("#feed-list article.card").forEach(card => {
+            if (isUserBlocked(card.dataset.author || "")) {
+                card.style.display = "none";
+                return;
+            }
             const text = (card.textContent || "").toLowerCase();
             const hasVideo = Boolean(card.querySelector("video"));
             const hasImg = Boolean(card.querySelector("img.post-media-preview"));
@@ -2301,7 +2514,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // --- 15. KULLANICI ÖNİZLEME MODALI (DB BİYOGRAFİSİ DAHİL) & KLAVYE KISAYOLLARI ---
     const userPreviewModal = document.getElementById("user-preview-modal");
+    const previewBlockBtn = document.getElementById("preview-block-user-btn");
     let previewedUsername = "";
+
+    function syncPreviewBlockButton(username) {
+        if (!previewBlockBtn) return;
+        const lower = String(username || "").toLowerCase();
+        const isSelf = !lower || lower === String(currentUser || "").toLowerCase();
+        previewBlockBtn.classList.toggle("hidden", isSelf);
+        if (isSelf) return;
+        const blocked = isUserBlocked(lower);
+        previewBlockBtn.textContent = blocked ? "✅ Kullanıcının Engelini Kaldır" : "🚫 Kullanıcıyı Engelle";
+    }
 
     async function openUserPreview(username) {
         if (!username || !userPreviewModal) return;
@@ -2320,6 +2544,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (metaEl) metaEl.textContent = username === currentUser ? "● Senin Profilin" : "SimpleTalk Üyesi";
         if (postsStatEl) postsStatEl.textContent = "0";
         if (commentsStatEl) commentsStatEl.textContent = "0";
+        syncPreviewBlockButton(username);
 
         userPreviewModal.classList.remove("hidden");
         playSound("click");
@@ -2331,7 +2556,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (bioEl) bioEl.textContent = info.bio || "Biyografi bilgisi bulunmuyor.";
                 if (postsStatEl) postsStatEl.textContent = info.posts_count ?? 0;
                 if (commentsStatEl) commentsStatEl.textContent = info.comments_count ?? 0;
-                if (avatarEl && info.avatar) {
+                if (avatarEl && info.avatar && isSafeMediaUrl(info.avatar)) {
                     avatarEl.innerHTML = `<img src="${escapeHtml(info.avatar)}" alt="${escapeHtml(username)}">`;
                 }
             } else if (bioEl) {
@@ -2341,6 +2566,21 @@ document.addEventListener("DOMContentLoaded", () => {
             if (bioEl) bioEl.textContent = "Biyografi bilgisi bulunmuyor.";
         }
     }
+
+    previewBlockBtn?.addEventListener("click", () => {
+        if (!previewedUsername) return;
+        if (isUserBlocked(previewedUsername)) {
+            unblockUserLocal(previewedUsername);
+            playSound("click");
+            showToast(`@${previewedUsername} için engel kaldırıldı.`);
+        } else {
+            blockUserLocal(previewedUsername);
+            playSound("delete");
+            showToast(`@${previewedUsername} engellendi.`);
+        }
+        syncPreviewBlockButton(previewedUsername);
+        applyBlockedFilterToDom();
+    });
 
     document.getElementById("close-user-preview-modal")?.addEventListener("click", () => {
         userPreviewModal?.classList.add("hidden");
@@ -2374,6 +2614,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 settingsModal,
                 shareModal,
                 userPreviewModal,
+                reportModal,
+                blockedUsersModal,
                 accountInfoModal,
                 savedModal,
                 favoritesModal,
