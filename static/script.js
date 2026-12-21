@@ -97,6 +97,22 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
+    function escapeHtml(str) {
+        return String(str ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function formatMentions(rawText) {
+        const escaped = escapeHtml(rawText);
+        return escaped.replace(/(^|[\s(>])@([a-zA-Z0-9_.-]{2,30})/g, (match, prefix, handle) => {
+            return `${prefix}<span class="mention-tag clickable-username" data-username="${escapeHtml(handle)}">@${escapeHtml(handle)}</span>`;
+        });
+    }
+
     function renderSkeletons(container, count = 2) {
         if (!container) return;
         container.innerHTML = Array.from({ length: count }).map(() => `
@@ -253,11 +269,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (btn.dataset.tab === "feed-tab") {
                 stopAutoRefresh();
-                loadPosts("post");
+                loadPosts("post", false);
             }
             if (btn.dataset.tab === "shorts-tab") {
                 stopAutoRefresh();
-                loadPosts("short");
+                loadPosts("short", false);
             }
             if (btn.dataset.tab === "groups-tab") {
                 loadGroups();
@@ -316,6 +332,7 @@ document.addEventListener("DOMContentLoaded", () => {
             loggedOut.classList.remove("hidden");
             loggedIn.classList.add("hidden");
         }
+        await syncUserCollectionsFromServer();
     }
 
     function openLoginModal() {
@@ -374,7 +391,7 @@ document.addEventListener("DOMContentLoaded", () => {
             showToast("Hesap bilgileri güncellendi ✅");
             accountInfoModal?.classList.add("hidden");
             await checkMe();
-            loadPosts("post");
+            loadPosts("post", false);
         } else {
             showToast(data.message || "Güncelleme başarısız.");
         }
@@ -399,13 +416,15 @@ document.addEventListener("DOMContentLoaded", () => {
             editAvatarPreview.classList.add("hidden");
         }
 
+        await syncUserCollectionsFromServer();
         const statSaved = document.getElementById("stat-saved");
         const statFav = document.getElementById("stat-favorites");
         if (statSaved) statSaved.textContent = getSavedIds().length;
         if (statFav) statFav.textContent = getFavoriteIds().length;
         try {
-            const [pRes, gRes] = await Promise.all([fetch("/api/posts?type=post"), fetch("/api/groups")]);
-            const posts = await pRes.json();
+            const [pRes, gRes] = await Promise.all([fetch("/api/posts?type=post&limit=100"), fetch("/api/groups")]);
+            const pData = await pRes.json();
+            const posts = Array.isArray(pData) ? pData : (pData.posts || []);
             const groups = await gRes.json();
             const statPosts = document.getElementById("stat-posts");
             const statGroups = document.getElementById("stat-groups");
@@ -492,7 +511,8 @@ document.addEventListener("DOMContentLoaded", () => {
             showToast(`Hoş geldin @${data.username}!`);
             authModal?.classList.add("hidden");
             registerForm.reset();
-            checkMe();
+            await checkMe();
+            loadPosts("post", false);
         } else {
             showToast(data.message);
         }
@@ -514,7 +534,8 @@ document.addEventListener("DOMContentLoaded", () => {
             showToast(`Giriş yapıldı: @${data.username}`);
             authModal?.classList.add("hidden");
             loginForm.reset();
-            checkMe();
+            await checkMe();
+            loadPosts("post", false);
         } else {
             showToast(data.message);
         }
@@ -524,13 +545,21 @@ document.addEventListener("DOMContentLoaded", () => {
         await fetch("/api/logout", { method: "POST" });
         accountMenu?.classList.add("hidden");
         showToast("Çıkış yapıldı.");
-        checkMe();
+        await checkMe();
+        loadPosts("post", false);
     });
 
-    // --- 5. GÖNDERİLER, SHORTS & SÜRÜKLE-BIRAK ---
+    // --- 5. GÖNDERİLER, SHORTS, SAYFALAMA & SÜRÜKLE-BIRAK ---
     const postCreatorCard = document.getElementById("post-creator-card");
     const postMediaInput = document.getElementById("post-media");
     const postFileNameEl = document.getElementById("post-file-name");
+    const loadMorePostsBtn = document.getElementById("load-more-posts-btn");
+
+    const POST_PAGE_SIZE = 10;
+    const postPaginationState = {
+        post: { offset: 0, hasMore: false, loading: false },
+        short: { offset: 0, hasMore: false, loading: false }
+    };
 
     postMediaInput?.addEventListener("change", (e) => {
         if (postFileNameEl) postFileNameEl.textContent = e.target.files[0]?.name || "";
@@ -566,91 +595,143 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    async function loadPosts(type = "post") {
+    function buildPostCardElement(p, type = "post") {
+        const card = document.createElement("article");
+        card.className = type === "short" ? "card glass short-card" : "card glass";
+        card.dataset.postId = p.id;
+
+        let mediaHtml = "";
+        if (p.media_url) {
+            const safeUrl = escapeHtml(p.media_url);
+            const isVideo = /\.(mp4|webm|mov)$/i.test(p.media_url) || p.media_url.startsWith("data:video/");
+            mediaHtml = isVideo
+                ? `<video src="${safeUrl}" controls class="post-media-preview"></video>`
+                : `<img src="${safeUrl}" class="post-media-preview" alt="Gönderi medyası">`;
+        }
+
+        const safeUser = escapeHtml(p.username);
+        const avatarHtml = p.avatar
+            ? `<img src="${escapeHtml(p.avatar)}" alt="${safeUser}">`
+            : safeUser.slice(0, 2).toUpperCase();
+
+        const editBtnHtml = (currentUser && p.username === currentUser)
+            ? `<button type="button" class="delete-mini-btn edit-post-btn" data-id="${p.id}" data-type="${type}" title="Gönderiyi Düzenle">✏️</button>`
+            : "";
+
+        const deleteBtnHtml = (currentUser && p.username === currentUser)
+            ? `<button type="button" class="delete-mini-btn delete-post-btn" data-id="${p.id}" data-type="${type}" title="Gönderiyi Sil">🗑️</button>`
+            : "";
+
+        const editedBadge = p.edited ? ` <span class="muted small">(düzenlendi)</span>` : "";
+
+        const isLiked = Boolean(p.liked_by_me);
+        const isFav = Boolean(p.favorited_by_me) || getFavoriteIds().includes(String(p.id));
+        const isSaved = Boolean(p.saved_by_me) || getSavedIds().includes(String(p.id));
+
+        const commentsHtml = (p.comments || []).map(c =>
+            `<div class="comment-item"><strong class="clickable-username" data-username="${escapeHtml(c.username)}">@${escapeHtml(c.username)}:</strong> ${formatMentions(c.text)}</div>`
+        ).join("");
+
+        card.innerHTML = `
+            <div class="post-header">
+                <div class="post-header-left">
+                    <div class="avatar">${avatarHtml}</div>
+                    <div>
+                        <strong class="clickable-username" data-username="${safeUser}">@${safeUser}</strong>
+                        <div class="muted small">${escapeHtml(p.created_at)}${editedBadge}</div>
+                    </div>
+                </div>
+                <div class="post-header-actions">${editBtnHtml}${deleteBtnHtml}</div>
+            </div>
+            <p class="post-content-text">${formatMentions(p.content)}</p>
+            ${mediaHtml}
+            <div class="post-footer">
+                <button class="action-btn ${isLiked ? "active" : ""}" data-act="like" data-id="${p.id}">❤️ <span>${p.likes}</span></button>
+                <button class="action-btn ${isFav ? "active" : ""}" data-act="favorite" data-id="${p.id}">⭐ <span>${p.favorites || 0}</span></button>
+                <button class="action-btn" data-act="toggle-comment" data-id="${p.id}">💬 ${p.comments.length}</button>
+                <button class="action-btn" data-act="share" data-id="${p.id}">🔗 <span>${p.shares}</span></button>
+                <button class="action-btn ${isSaved ? "active" : ""}" data-act="save" data-id="${p.id}">🔖 <span>${p.saves}</span></button>
+            </div>
+            <div class="comments-box hidden" id="comments-${p.id}">
+                <div class="comments-list">${commentsHtml}</div>
+                <div class="comment-form">
+                    <button type="button" class="icon-btn comment-emoji-btn" title="Emoji Ekle">😊</button>
+                    <input type="text" class="input-field comment-input" placeholder="Yorum yaz (@kullanici etiketleyebilirsin)..." style="margin:0;">
+                    <button class="btn btn-primary send-comment-btn" data-id="${p.id}">Gönder</button>
+                </div>
+            </div>
+        `;
+        return card;
+    }
+
+    async function loadPosts(type = "post", append = false) {
+        const st = postPaginationState[type] || postPaginationState.post;
+        if (st.loading) return;
+        st.loading = true;
+
         const list = document.getElementById(type === "post" ? "feed-list" : "shorts-list");
-        if (!list) return;
-        renderSkeletons(list, type === "post" ? 2 : 3);
+        if (!list) {
+            st.loading = false;
+            return;
+        }
+
+        if (!append) {
+            st.offset = 0;
+            renderSkeletons(list, type === "post" ? 2 : 3);
+            if (type === "post" && loadMorePostsBtn) loadMorePostsBtn.classList.add("hidden");
+        } else if (type === "post" && loadMorePostsBtn) {
+            loadMorePostsBtn.textContent = "Yükleniyor...";
+            loadMorePostsBtn.disabled = true;
+        }
 
         try {
-            const res = await fetch(`/api/posts?type=${type}`);
-            const posts = await res.json();
-            list.innerHTML = "";
+            const res = await fetch(`/api/posts?type=${encodeURIComponent(type)}&limit=${POST_PAGE_SIZE}&offset=${st.offset}`);
+            const payload = await res.json();
+            const posts = Array.isArray(payload) ? payload : (payload.posts || []);
+            const hasMore = Array.isArray(payload) ? (posts.length === POST_PAGE_SIZE) : Boolean(payload.has_more);
 
-            if (posts.length === 0) {
+            if (!append) {
+                list.innerHTML = "";
+            }
+
+            if (!append && posts.length === 0) {
                 list.innerHTML = `<div class="card glass muted">Henüz ${type === "post" ? "gönderi" : "Shorts"} yok. İlkini sen paylaş!</div>`;
+                st.hasMore = false;
+                if (type === "post" && loadMorePostsBtn) loadMorePostsBtn.classList.add("hidden");
                 return;
             }
 
             posts.forEach(p => {
-                const card = document.createElement("article");
-                card.className = type === "short" ? "card glass short-card" : "card glass";
-                card.dataset.postId = p.id;
-
-                let mediaHtml = "";
-                if (p.media_url) {
-                    const isVideo = /\.(mp4|webm|mov)$/i.test(p.media_url) || p.media_url.startsWith("data:video/");
-                    mediaHtml = isVideo
-                        ? `<video src="${p.media_url}" controls class="post-media-preview"></video>`
-                        : `<img src="${p.media_url}" class="post-media-preview" alt="Gönderi medyası">`;
-                }
-
-                const avatarHtml = p.avatar
-                    ? `<img src="${p.avatar}" alt="${p.username}">`
-                    : p.username.slice(0, 2).toUpperCase();
-
-                const editBtnHtml = (currentUser && p.username === currentUser)
-                    ? `<button type="button" class="delete-mini-btn edit-post-btn" data-id="${p.id}" data-type="${type}" title="Gönderiyi Düzenle">✏️</button>`
-                    : "";
-
-                const deleteBtnHtml = (currentUser && p.username === currentUser)
-                    ? `<button type="button" class="delete-mini-btn delete-post-btn" data-id="${p.id}" data-type="${type}" title="Gönderiyi Sil">🗑️</button>`
-                    : "";
-
-                const editedBadge = p.edited ? ` <span class="muted small">(düzenlendi)</span>` : "";
-
-                const commentsHtml = (p.comments || []).map(c =>
-                    `<div class="comment-item"><strong class="clickable-username" data-username="${c.username}">@${c.username}:</strong> ${c.text}</div>`
-                ).join("");
-
-                card.innerHTML = `
-                    <div class="post-header">
-                        <div class="post-header-left">
-                            <div class="avatar">${avatarHtml}</div>
-                            <div>
-                                <strong class="clickable-username" data-username="${p.username}">@${p.username}</strong>
-                                <div class="muted small">${p.created_at}${editedBadge}</div>
-                            </div>
-                        </div>
-                        <div class="post-header-actions">${editBtnHtml}${deleteBtnHtml}</div>
-                    </div>
-                    <p class="post-content-text">${p.content}</p>
-                    ${mediaHtml}
-                    <div class="post-footer">
-                        <button class="action-btn" data-act="like" data-id="${p.id}">❤️ <span>${p.likes}</span></button>
-                        <button class="action-btn" data-act="favorite" data-id="${p.id}">⭐ <span>${p.favorites || 0}</span></button>
-                        <button class="action-btn" data-act="toggle-comment" data-id="${p.id}">💬 ${p.comments.length}</button>
-                        <button class="action-btn" data-act="share" data-id="${p.id}">🔗 <span>${p.shares}</span></button>
-                        <button class="action-btn" data-act="save" data-id="${p.id}">🔖 <span>${p.saves}</span></button>
-                    </div>
-                    <div class="comments-box hidden" id="comments-${p.id}">
-                        <div class="comments-list">${commentsHtml}</div>
-                        <div class="comment-form">
-                            <input type="text" class="input-field comment-input" placeholder="Yorum yaz..." style="margin:0;">
-                            <button class="btn btn-primary send-comment-btn" data-id="${p.id}">Gönder</button>
-                        </div>
-                    </div>
-                `;
-                list.appendChild(card);
+                list.appendChild(buildPostCardElement(p, type));
             });
 
+            st.offset += posts.length;
+            st.hasMore = hasMore;
+
+            if (type === "post" && loadMorePostsBtn) {
+                loadMorePostsBtn.classList.toggle("hidden", !st.hasMore);
+            }
             if (type === "post") {
                 applyFeedSearchAndFilter();
             }
         } catch {
-            list.innerHTML = `<div class="card glass muted">İçerikler yüklenirken hata oluştu.</div>`;
+            if (!append) {
+                list.innerHTML = `<div class="card glass muted">İçerikler yüklenirken hata oluştu.</div>`;
+            }
             showDebugToast("GET /api/posts başarısız");
+        } finally {
+            st.loading = false;
+            if (type === "post" && loadMorePostsBtn) {
+                loadMorePostsBtn.textContent = "Daha Fazla Gönderi Yükle";
+                loadMorePostsBtn.disabled = false;
+            }
         }
     }
+
+    loadMorePostsBtn?.addEventListener("click", () => {
+        playSound("click");
+        loadPosts("post", true);
+    });
 
     document.getElementById("share-post-btn")?.addEventListener("click", async () => {
         const text = document.getElementById("post-input")?.value.trim() || "";
@@ -662,14 +743,19 @@ document.addEventListener("DOMContentLoaded", () => {
         formData.append("post_type", "post");
         if (file) formData.append("media", file);
 
-        await fetch("/api/posts", { method: "POST", body: formData });
+        const res = await fetch("/api/posts", { method: "POST", body: formData });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+            return showToast(data.message || "Gönderi paylaşılamadı.");
+        }
+
         playSound("post");
         localStorage.removeItem(DRAFT_KEY);
         if (document.getElementById("post-input")) document.getElementById("post-input").value = "";
         if (postMediaInput) postMediaInput.value = "";
         if (postFileNameEl) postFileNameEl.textContent = "";
         showToast("Gönderi paylaşıldı!");
-        loadPosts("post");
+        loadPosts("post", false);
     });
 
     document.getElementById("upload-short-btn")?.addEventListener("click", async () => {
@@ -682,13 +768,18 @@ document.addEventListener("DOMContentLoaded", () => {
         formData.append("post_type", "short");
         formData.append("media", file);
 
-        await fetch("/api/posts", { method: "POST", body: formData });
+        const res = await fetch("/api/posts", { method: "POST", body: formData });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+            return showToast(data.message || "Shorts yüklenemedi.");
+        }
+
         playSound("post");
         if (document.getElementById("short-caption")) document.getElementById("short-caption").value = "";
         if (document.getElementById("short-file")) document.getElementById("short-file").value = "";
         if (document.getElementById("short-file-name")) document.getElementById("short-file-name").textContent = "";
         showToast("Shorts yayınlandı! 🎬");
-        loadPosts("short");
+        loadPosts("short", false);
     });
 
     // Gönderi Düzenleme (Backend PUT /api/posts/<id>)
@@ -712,10 +803,45 @@ document.addEventListener("DOMContentLoaded", () => {
         if (res.ok && data.success) {
             playSound("click");
             showToast("Gönderi güncellendi ✏️");
-            loadPosts(pType);
+            loadPosts(pType, false);
         } else {
             showToast(data.message || "Gönderi düzenlenemedi.");
         }
+    });
+
+    // Yorum alanına hızlı emoji ekleme
+    const QUICK_COMMENT_EMOJIS = ["😊", "😂", "❤️", "🔥", "👏", "😮", "👍", "🎉"];
+    document.body.addEventListener("click", (e) => {
+        const cEmojiBtn = e.target.closest(".comment-emoji-btn");
+        if (!cEmojiBtn) return;
+        const formEl = cEmojiBtn.closest(".comment-form");
+        const inputEl = formEl?.querySelector(".comment-input");
+        if (!inputEl) return;
+
+        let bar = formEl.nextElementSibling;
+        if (!bar || !bar.classList.contains("comment-quick-emojis")) {
+            bar = document.createElement("div");
+            bar.className = "comment-quick-emojis";
+            bar.style.cssText = "display:flex; gap:4px; flex-wrap:wrap; margin-top:6px; padding:4px 6px; border-radius:8px; background:var(--hover-bg);";
+            QUICK_COMMENT_EMOJIS.forEach(em => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "emoji-item";
+                b.style.fontSize = "16px";
+                b.style.padding = "3px 6px";
+                b.textContent = em;
+                b.addEventListener("click", () => {
+                    inputEl.value += em;
+                    inputEl.focus();
+                    playSound("click");
+                });
+                bar.appendChild(b);
+            });
+            formEl.insertAdjacentElement("afterend", bar);
+        } else {
+            bar.classList.toggle("hidden");
+        }
+        playSound("click");
     });
 
     // Beğen / Favori / Yorum / Paylaş / Kaydet / Gönderi Sil
@@ -730,7 +856,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (res.ok && data.success) {
                 playSound("delete");
                 showToast("Gönderi silindi 🗑️");
-                loadPosts(pType);
+                loadPosts(pType, false);
             } else {
                 showToast(data.message || "Gönderi silinemedi.");
             }
@@ -755,20 +881,33 @@ document.addEventListener("DOMContentLoaded", () => {
                 body: JSON.stringify({ action: act })
             });
             const data = await res.json();
-            if (data.success) {
+            if (res.ok && data.success) {
                 playSound("like");
                 const span = btn.querySelector("span");
-                if (act === "like" && span) span.textContent = data.likes;
+                if (act === "like") {
+                    if (span) span.textContent = data.likes;
+                    if (typeof data.active === "boolean") {
+                        btn.classList.toggle("active", data.active);
+                    } else {
+                        btn.classList.toggle("active");
+                    }
+                }
                 if (act === "favorite") {
                     if (span) span.textContent = data.favorites;
-                    toggleFavoriteId(id);
-                    showToast("Favoriler güncellendi! ⭐");
+                    const active = typeof data.active === "boolean" ? data.active : !btn.classList.contains("active");
+                    btn.classList.toggle("active", active);
+                    setCollectionMembership(FAVORITES_KEY, id, active);
+                    showToast(active ? "Favorilere eklendi! ⭐" : "Favorilerden çıkarıldı.");
                 }
                 if (act === "save") {
                     if (span) span.textContent = data.saves;
-                    toggleSavedId(id);
-                    showToast("Kaydedilenler güncellendi! 🔖");
+                    const active = typeof data.active === "boolean" ? data.active : !btn.classList.contains("active");
+                    btn.classList.toggle("active", active);
+                    setCollectionMembership(SAVED_KEY, id, active);
+                    showToast(active ? "Kaydedilenlere eklendi! 🔖" : "Kaydedilenlerden çıkarıldı.");
                 }
+            } else if (data.message) {
+                showToast(data.message);
             }
         }
 
@@ -786,24 +925,30 @@ document.addEventListener("DOMContentLoaded", () => {
                 body: JSON.stringify({ text })
             });
             const data = await res.json();
-            if (data.success) {
+            if (res.ok && data.success) {
                 playSound("msg");
                 const div = document.createElement("div");
                 div.className = "comment-item";
-                div.innerHTML = `<strong class="clickable-username" data-username="${data.username}">@${data.username}:</strong> ${data.text}`;
+                div.innerHTML = `<strong class="clickable-username" data-username="${escapeHtml(data.username)}">@${escapeHtml(data.username)}:</strong> ${formatMentions(data.text)}`;
                 box.querySelector(".comments-list").appendChild(div);
                 input.value = "";
+            } else {
+                showToast(data.message || "Yorum gönderilemedi.");
             }
         }
     });
 
-    // --- 6. GRUPLAR VE SOHBET (DB Sabitleme + DB Tepkiler + Okunmamış Sayacı + .TXT) ---
+    // --- 6. GRUPLAR VE SOHBET (DB Sabitleme + DB Tepkiler + DB Alıntı + Sayfalama + .TXT) ---
     let activeGroupId = null;
     let messageInterval = null;
     let lastMessagesHash = "";
     let typingTimeout = null;
     let currentMessagesCache = [];
+    let oldestLoadedMessageId = null;
+    let hasOlderMessages = false;
 
+    const MSG_PAGE_SIZE = 30;
+    const loadOlderMessagesBtn = document.getElementById("load-older-messages-btn");
     const READ_COUNTS_KEY = "simpletalk_group_read_counts";
 
     function getReadCounts() {
@@ -845,7 +990,7 @@ document.addEventListener("DOMContentLoaded", () => {
         lastMessagesHash = "";
         messageInterval = setInterval(() => {
             if (activeGroupId === groupId) {
-                loadMessages(groupId, true);
+                loadMessages(groupId, true, false);
                 checkTypingStatus(groupId);
             }
         }, 2000);
@@ -891,21 +1036,21 @@ document.addEventListener("DOMContentLoaded", () => {
             const card = document.createElement("div");
             card.className = "card glass";
             card.innerHTML = `
-                <h4>${g.is_online ? "🟢" : "⚪"} ${g.name} <span class="unread-badge hidden" id="unread-badge-${g.id}">0</span></h4>
-                <p class="muted small">Kurucu: ${g.creator} • ${g.member_count} üye</p>
-                <p style="margin:8px 0;font-size:13px;">${g.description}</p>
-                <button class="btn btn-primary join-group-btn" data-id="${g.id}" data-name="${g.name}" data-meta="Kurucu: ${g.creator}">
+                <h4>${g.is_online ? "🟢" : "⚪"} ${escapeHtml(g.name)} <span class="unread-badge hidden" id="unread-badge-${g.id}">0</span></h4>
+                <p class="muted small">Kurucu: ${escapeHtml(g.creator)} • ${g.member_count} üye</p>
+                <p style="margin:8px 0;font-size:13px;">${escapeHtml(g.description)}</p>
+                <button class="btn btn-primary join-group-btn" data-id="${g.id}" data-name="${escapeHtml(g.name)}" data-meta="Kurucu: ${escapeHtml(g.creator)}">
                     ${g.joined ? "Sohbeti Aç 💬" : "Katıl & Sohbet Et"}
                 </button>
             `;
             list.appendChild(card);
 
-            fetch(`/api/groups/${g.id}/messages`)
+            fetch(`/api/groups/${g.id}/messages?limit=1`)
                 .then(r => r.json())
                 .then(payload => {
-                    const msgs = Array.isArray(payload) ? payload : (payload.messages || []);
+                    const totalCount = Array.isArray(payload) ? payload.length : Number(payload.total_count ?? (payload.messages || []).length);
                     const lastSeen = Number(readCounts[String(g.id)] || 0);
-                    const unread = Math.max(0, msgs.length - lastSeen);
+                    const unread = Math.max(0, totalCount - lastSeen);
                     const badge = document.getElementById(`unread-badge-${g.id}`);
                     if (badge && unread > 0 && String(activeGroupId) !== String(g.id)) {
                         badge.textContent = `${unread} yeni`;
@@ -919,12 +1064,14 @@ document.addEventListener("DOMContentLoaded", () => {
             btn.addEventListener("click", async () => {
                 playSound("click");
                 activeGroupId = btn.dataset.id;
+                oldestLoadedMessageId = null;
+                hasOlderMessages = false;
                 await fetch(`/api/groups/${activeGroupId}/join`, { method: "POST" });
                 document.getElementById("chat-group-name").textContent = btn.dataset.name;
                 document.getElementById("chat-group-meta").textContent = btn.dataset.meta;
                 document.getElementById("chat-box").classList.remove("hidden");
                 document.getElementById("delete-group-btn").classList.remove("hidden");
-                await loadMessages(activeGroupId, false);
+                await loadMessages(activeGroupId, false, false);
                 startAutoRefresh(activeGroupId);
             });
         });
@@ -976,69 +1123,72 @@ document.addEventListener("DOMContentLoaded", () => {
         return match ? match[1] : String(isoStr).slice(0, 5);
     }
 
-    async function loadMessages(groupId, isAuto = false) {
-        const res = await fetch(`/api/groups/${groupId}/messages`);
-        const payload = await res.json();
-        const msgs = Array.isArray(payload) ? payload : (payload.messages || []);
-        const pinnedMessage = Array.isArray(payload) ? "" : (payload.pinned_message || "");
-
-        renderPinnedBar(pinnedMessage);
-        currentMessagesCache = msgs;
-
-        setGroupReadCount(groupId, msgs.length);
-        const badge = document.getElementById(`unread-badge-${groupId}`);
-        if (badge) badge.classList.add("hidden");
-
-        const newHash = JSON.stringify(msgs.map(m => [m.id, m.content, m.reactions]));
-        if (isAuto && newHash === lastMessagesHash) {
-            return;
-        }
-
-        const hadPrevious = lastMessagesHash !== "" && newHash !== lastMessagesHash;
-        lastMessagesHash = newHash;
-
+    function renderChatMessagesList(msgs, preserveScrollOffset = 0) {
         const box = document.getElementById("chat-messages");
         if (!box) return;
         box.innerHTML = "";
+
         msgs.forEach(m => {
             const isSelf = currentUser && m.username === currentUser;
             const div = document.createElement("div");
             div.className = isSelf ? "chat-msg self" : "chat-msg";
+            div.id = `msg-${m.id}`;
+            div.dataset.msgId = m.id;
+            div.dataset.sender = m.username;
+
+            let replyHtml = "";
+            if (m.reply_to_preview || m.reply_to_id) {
+                const quoteText = escapeHtml(m.reply_to_preview || "Alıntılanan mesaj");
+                const targetAttr = m.reply_to_id ? `data-reply-id="${escapeHtml(m.reply_to_id)}"` : "";
+                replyHtml = `<div class="reply-quote" ${targetAttr} title="Mesaja git">↩️ ${quoteText}</div>`;
+            }
 
             let bodyHtml = "";
             let pinPreview = "";
+            let plainSnippet = "";
+            const safeUser = escapeHtml(m.username);
+            const safeContent = escapeHtml(m.content || "");
+
             if (m.msg_type === "image" || m.msg_type === "gif") {
-                bodyHtml = `<strong class="clickable-username" data-username="${m.username}">@${m.username}</strong><img src="${m.content}" alt="Medya">`;
+                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}</strong><img src="${safeContent}" alt="Medya">`;
                 pinPreview = `@${m.username}: [Görsel / GIF]`;
+                plainSnippet = `@${m.username}: [Görsel / GIF]`;
             } else if (m.msg_type === "video") {
-                bodyHtml = `<strong class="clickable-username" data-username="${m.username}">@${m.username}</strong><video src="${m.content}" controls></video>`;
+                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}</strong><video src="${safeContent}" controls></video>`;
                 pinPreview = `@${m.username}: [Video]`;
+                plainSnippet = `@${m.username}: [Video]`;
             } else if (m.msg_type === "audio" || String(m.content || "").startsWith("data:audio/")) {
-                bodyHtml = `<strong class="clickable-username" data-username="${m.username}">@${m.username}</strong><audio src="${m.content}" controls></audio>`;
+                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}</strong><audio src="${safeContent}" controls></audio>`;
                 pinPreview = `@${m.username}: [Sesli Mesaj]`;
+                plainSnippet = `@${m.username}: [Sesli Mesaj]`;
             } else {
-                bodyHtml = `<strong class="clickable-username" data-username="${m.username}">@${m.username}:</strong> ${m.content}`;
+                bodyHtml = `<strong class="clickable-username" data-username="${safeUser}">@${safeUser}:</strong> ${formatMentions(m.content || "")}`;
                 pinPreview = `@${m.username}: ${String(m.content || "").slice(0, 120)}`;
+                plainSnippet = `@${m.username}: ${String(m.content || "").slice(0, 60)}`;
             }
+
+            div.dataset.snippet = plainSnippet;
 
             const reactions = m.reactions || {};
             const heartCount = Number(reactions["❤️"] || 0);
             const laughCount = Number(reactions["😂"] || 0);
 
-            const safePin = pinPreview.replace(/"/g, "&quot;");
+            const safePin = escapeHtml(pinPreview);
             const timeStr = formatTime(m.created_at);
             const editBtn = (isSelf && m.msg_type === "text")
-                ? `<button class="msg-action-btn edit-msg-btn" data-id="${m.id}" data-text="${String(m.content || "").replace(/"/g, '&quot;')}" title="Düzenle">✏️</button>`
+                ? `<button class="msg-action-btn edit-msg-btn" data-id="${m.id}" data-text="${safeContent}" title="Düzenle">✏️</button>`
                 : "";
             const delBtn = isSelf
                 ? `<button class="msg-action-btn del-msg-btn" data-id="${m.id}" title="Sil">🗑️</button>`
                 : "";
 
             div.innerHTML = `
+                ${replyHtml}
                 ${bodyHtml}
                 <div class="msg-meta">
                     <span>${timeStr}</span>
                     <span class="msg-actions">
+                        <button class="msg-action-btn reply-msg-btn" data-id="${m.id}" title="Yanıtla">↩️</button>
                         <button class="msg-action-btn pin-msg-btn" data-pin="${safePin}" title="Mesajı Sabitle">📌</button>
                         <button class="msg-action-btn react-msg-btn" data-id="${m.id}" data-emoji="❤️" title="Kalp">❤️${heartCount ? ` ${heartCount}` : ""}</button>
                         <button class="msg-action-btn react-msg-btn" data-id="${m.id}" data-emoji="😂" title="Gül">😂${laughCount ? ` ${laughCount}` : ""}</button>
@@ -1049,12 +1199,78 @@ document.addEventListener("DOMContentLoaded", () => {
             `;
             box.appendChild(div);
         });
-        box.scrollTop = box.scrollHeight;
+
+        applyChatSearchFilter();
+
+        if (preserveScrollOffset > 0) {
+            box.scrollTop = Math.max(0, box.scrollHeight - preserveScrollOffset);
+        } else {
+            box.scrollTop = box.scrollHeight;
+        }
+    }
+
+    async function loadMessages(groupId, isAuto = false, loadOlder = false) {
+        const params = new URLSearchParams({ limit: String(MSG_PAGE_SIZE) });
+        if (loadOlder && oldestLoadedMessageId !== null) {
+            params.set("before_id", String(oldestLoadedMessageId));
+        }
+
+        const res = await fetch(`/api/groups/${groupId}/messages?${params.toString()}`);
+        const payload = await res.json();
+        const fetchedMsgs = Array.isArray(payload) ? payload : (payload.messages || []);
+        const pinnedMessage = Array.isArray(payload) ? "" : (payload.pinned_message || "");
+        const totalCount = Array.isArray(payload) ? fetchedMsgs.length : Number(payload.total_count ?? fetchedMsgs.length);
+
+        renderPinnedBar(pinnedMessage);
+
+        if (loadOlder) {
+            if (!fetchedMsgs.length) {
+                hasOlderMessages = false;
+                loadOlderMessagesBtn?.classList.add("hidden");
+                showToast("Daha eski mesaj bulunmuyor.");
+                return;
+            }
+            const box = document.getElementById("chat-messages");
+            const prevScrollHeight = box ? box.scrollHeight : 0;
+            const existingIds = new Set(currentMessagesCache.map(m => String(m.id)));
+            const uniqueOlder = fetchedMsgs.filter(m => !existingIds.has(String(m.id)));
+            currentMessagesCache = [...uniqueOlder, ...currentMessagesCache];
+            oldestLoadedMessageId = currentMessagesCache.length ? currentMessagesCache[0].id : oldestLoadedMessageId;
+            hasOlderMessages = !Array.isArray(payload) ? Boolean(payload.has_more) : (fetchedMsgs.length === MSG_PAGE_SIZE);
+            loadOlderMessagesBtn?.classList.toggle("hidden", !hasOlderMessages);
+            renderChatMessagesList(currentMessagesCache, prevScrollHeight);
+            return;
+        }
+
+        const newHash = JSON.stringify(fetchedMsgs.map(m => [m.id, m.content, m.reactions, m.reply_to_id]));
+        if (isAuto && newHash === lastMessagesHash) {
+            setGroupReadCount(groupId, totalCount);
+            return;
+        }
+
+        const hadPrevious = lastMessagesHash !== "" && newHash !== lastMessagesHash;
+        lastMessagesHash = newHash;
+        currentMessagesCache = fetchedMsgs;
+        oldestLoadedMessageId = fetchedMsgs.length ? fetchedMsgs[0].id : null;
+        hasOlderMessages = !Array.isArray(payload) ? Boolean(payload.has_more) : (fetchedMsgs.length === MSG_PAGE_SIZE);
+        loadOlderMessagesBtn?.classList.toggle("hidden", !hasOlderMessages);
+
+        setGroupReadCount(groupId, totalCount);
+        const badge = document.getElementById(`unread-badge-${groupId}`);
+        if (badge) badge.classList.add("hidden");
+
+        renderChatMessagesList(currentMessagesCache, 0);
 
         if (isAuto && hadPrevious) {
             playSound("msg");
         }
     }
+
+    loadOlderMessagesBtn?.addEventListener("click", () => {
+        if (!activeGroupId) return;
+        playSound("click");
+        loadMessages(activeGroupId, false, true);
+    });
 
     // Sohbeti .txt olarak indir
     document.getElementById("export-chat-btn")?.addEventListener("click", () => {
@@ -1068,7 +1284,8 @@ document.addEventListener("DOMContentLoaded", () => {
             if (m.msg_type === "image" || m.msg_type === "gif") body = "[Görsel / GIF]";
             else if (m.msg_type === "video") body = "[Video]";
             else if (m.msg_type === "audio" || String(body).startsWith("data:audio/")) body = "[Sesli Mesaj]";
-            return `[${t}] @${m.username}: ${body}`;
+            const quotePrefix = m.reply_to_preview ? `(Yanıt: ${m.reply_to_preview}) ` : "";
+            return `[${t}] @${m.username}: ${quotePrefix}${body}`;
         });
         const content = `=== ${gName} ===\n\n${lines.join("\n")}\n`;
         const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
@@ -1084,7 +1301,67 @@ document.addEventListener("DOMContentLoaded", () => {
         showToast("Sohbet .txt olarak indirildi! 📥");
     });
 
+    // --- 12. GELİŞMİŞ MESAJLAŞMA (DB YANITLAMA, KAYDIRMA & ARAMA) ---
+    let activeReplyTarget = null; // { id, preview }
+    const replyPreview = document.getElementById("reply-preview");
+    const replyPreviewText = document.getElementById("reply-preview-text");
+    const chatSearchInput = document.getElementById("chat-search-input");
+
+    function clearReplyTarget() {
+        activeReplyTarget = null;
+        replyPreview?.classList.add("hidden");
+        if (replyPreviewText) replyPreviewText.textContent = "";
+    }
+
+    document.getElementById("cancel-reply-btn")?.addEventListener("click", clearReplyTarget);
+
+    function scrollToQuotedMessage(targetId) {
+        if (!targetId) return showToast("Alıntılanan mesaj bulunamadı.");
+        const targetEl = document.getElementById(`msg-${targetId}`);
+        if (!targetEl) {
+            return showToast("Alıntılanan mesaj daha eski sayfalarda veya silinmiş.");
+        }
+        targetEl.scrollIntoView({ behavior: getSettings().animations ? "smooth" : "auto", block: "center" });
+        targetEl.classList.remove("highlight-msg");
+        void targetEl.offsetWidth;
+        targetEl.classList.add("highlight-msg");
+        setTimeout(() => targetEl.classList.remove("highlight-msg"), 950);
+        playSound("click");
+    }
+
+    function applyChatSearchFilter() {
+        const q = chatSearchInput?.value.trim().toLowerCase() || "";
+        document.querySelectorAll("#chat-messages .chat-msg").forEach(msgEl => {
+            msgEl.style.display = (!q || msgEl.textContent.toLowerCase().includes(q)) ? "" : "none";
+        });
+    }
+
+    chatSearchInput?.addEventListener("input", applyChatSearchFilter);
+
     document.getElementById("chat-messages")?.addEventListener("click", async (e) => {
+        const quoteEl = e.target.closest(".reply-quote");
+        if (quoteEl) {
+            e.stopPropagation();
+            scrollToQuotedMessage(quoteEl.dataset.replyId);
+            return;
+        }
+
+        const replyBtn = e.target.closest(".reply-msg-btn");
+        if (replyBtn) {
+            const msgEl = replyBtn.closest(".chat-msg");
+            const msgId = replyBtn.dataset.id || msgEl?.dataset.msgId || null;
+            const snippet = msgEl?.dataset.snippet || msgEl?.querySelector("strong")?.textContent || "Mesaj";
+            activeReplyTarget = {
+                id: msgId ? Number(msgId) : null,
+                preview: String(snippet).slice(0, 80)
+            };
+            if (replyPreviewText) replyPreviewText.textContent = `↩️ Yanıtlanan: ${activeReplyTarget.preview}`;
+            replyPreview?.classList.remove("hidden");
+            chatInput?.focus();
+            playSound("click");
+            return;
+        }
+
         const pinBtn = e.target.closest(".pin-msg-btn");
         if (pinBtn && activeGroupId) {
             const res = await fetch(`/api/groups/${activeGroupId}/pin`, {
@@ -1109,7 +1386,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (res.ok) {
                 playSound("delete");
                 showToast("Mesaj silindi");
-                loadMessages(activeGroupId, false);
+                loadMessages(activeGroupId, false, false);
             }
             return;
         }
@@ -1127,7 +1404,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (res.ok) {
                 playSound("click");
                 showToast("Mesaj düzenlendi ✏️");
-                loadMessages(activeGroupId, false);
+                loadMessages(activeGroupId, false, false);
             }
             return;
         }
@@ -1153,14 +1430,22 @@ document.addEventListener("DOMContentLoaded", () => {
         const content = input?.value.trim();
         if (!content) return;
 
+        const payload = {
+            content,
+            msg_type: "text",
+            reply_to_id: activeReplyTarget?.id || null,
+            reply_to_preview: activeReplyTarget?.preview || ""
+        };
+
         await fetch(`/api/groups/${activeGroupId}/messages`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ content, msg_type: "text" })
+            body: JSON.stringify(payload)
         });
         playSound("msg");
         input.value = "";
-        loadMessages(activeGroupId, false);
+        clearReplyTarget();
+        loadMessages(activeGroupId, false, false);
     }
 
     document.getElementById("send-chat-btn")?.addEventListener("click", sendChatMessage);
@@ -1185,17 +1470,41 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!activeGroupId || !e.target.files[0]) return;
         const fd = new FormData();
         fd.append("file", e.target.files[0]);
-        await fetch(`/api/groups/${activeGroupId}/messages`, { method: "POST", body: fd });
-        playSound("msg");
+        if (activeReplyTarget?.id) fd.append("reply_to_id", String(activeReplyTarget.id));
+        if (activeReplyTarget?.preview) fd.append("reply_to_preview", activeReplyTarget.preview);
+
+        const res = await fetch(`/api/groups/${activeGroupId}/messages`, { method: "POST", body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+            showToast(data.message || "Dosya gönderilemedi.");
+        } else {
+            playSound("msg");
+            clearReplyTarget();
+        }
         e.target.value = "";
-        loadMessages(activeGroupId, false);
+        loadMessages(activeGroupId, false, false);
     });
 
     document.getElementById("close-chat-btn")?.addEventListener("click", () => {
         document.getElementById("chat-box")?.classList.add("hidden");
+        loadOlderMessagesBtn?.classList.add("hidden");
         stopAutoRefresh();
         activeGroupId = null;
         renderPinnedBar("");
+        clearReplyTarget();
+    });
+
+    document.getElementById("leave-group-btn")?.addEventListener("click", () => {
+        if (!confirm("Bu gruptan ayrılmak istediğine emin misin?")) return;
+        document.getElementById("chat-box")?.classList.add("hidden");
+        loadOlderMessagesBtn?.classList.add("hidden");
+        stopAutoRefresh();
+        activeGroupId = null;
+        renderPinnedBar("");
+        if (chatSearchInput) chatSearchInput.value = "";
+        clearReplyTarget();
+        playSound("delete");
+        showToast("Gruptan ayrıldın.");
     });
 
     // --- GERÇEK SESLİ MESAJ (MediaRecorder -> Base64 Audio -> DB) ---
@@ -1264,11 +1573,17 @@ document.addEventListener("DOMContentLoaded", () => {
                     await fetch(`/api/groups/${activeGroupId}/messages`, {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ content: base64Audio, msg_type: "audio" })
+                        body: JSON.stringify({
+                            content: base64Audio,
+                            msg_type: "audio",
+                            reply_to_id: activeReplyTarget?.id || null,
+                            reply_to_preview: activeReplyTarget?.preview || ""
+                        })
                     });
                     playSound("msg");
+                    clearReplyTarget();
                     showToast("Sesli mesaj gönderildi 🎙️");
-                    loadMessages(activeGroupId, false);
+                    loadMessages(activeGroupId, false, false);
                 };
                 reader.readAsDataURL(blob);
             };
@@ -1435,11 +1750,17 @@ document.addEventListener("DOMContentLoaded", () => {
                     await fetch(`/api/groups/${activeGroupId}/messages`, {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ content: url, msg_type: "gif" })
+                        body: JSON.stringify({
+                            content: url,
+                            msg_type: "gif",
+                            reply_to_id: activeReplyTarget?.id || null,
+                            reply_to_preview: activeReplyTarget?.preview || ""
+                        })
                     });
                     playSound("msg");
+                    clearReplyTarget();
                     gifPicker?.classList.add("hidden");
-                    loadMessages(activeGroupId, false);
+                    loadMessages(activeGroupId, false, false);
                 });
                 gifResults.appendChild(img);
             });
@@ -1492,7 +1813,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const res = await fetch("/api/notifications");
         const notifs = await res.json();
         list.innerHTML = notifs.length
-            ? notifs.map(n => `<div class="notif-item" style="${n.is_read ? "opacity:0.65;" : ""}">${n.message}</div>`).join("")
+            ? notifs.map(n => `<div class="notif-item" style="${n.is_read ? "opacity:0.65;" : ""}">${escapeHtml(n.message)}</div>`).join("")
             : `<div class="muted small">Henüz bildirim yok.</div>`;
         await refreshNotificationsBadge();
     }
@@ -1581,51 +1902,89 @@ document.addEventListener("DOMContentLoaded", () => {
 
     applySettings(getSettings());
 
-    // --- 9. KAYDEDİLENLER & FAVORİLER (HESAP MENÜSÜ MODALLARI) ---
+    // --- 9. KAYDEDİLENLER & FAVORİLER (DB + YEDEK LOCALSTORAGE) ---
     const SAVED_KEY = "simpletalk_saved_ids";
     const FAVORITES_KEY = "simpletalk_favorite_ids";
 
-    function getSavedIds() {
-        try { return JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); }
+    function getIdList(key) {
+        try { return JSON.parse(localStorage.getItem(key) || "[]").map(String); }
         catch { return []; }
     }
 
-    function toggleSavedId(id) {
-        const ids = getSavedIds();
-        const strId = String(id);
-        const idx = ids.indexOf(strId);
-        if (idx === -1) ids.push(strId);
-        else ids.splice(idx, 1);
-        localStorage.setItem(SAVED_KEY, JSON.stringify(ids));
+    function setIdList(key, ids) {
+        localStorage.setItem(key, JSON.stringify(Array.from(new Set(ids.map(String)))));
+    }
+
+    function getSavedIds() {
+        return getIdList(SAVED_KEY);
     }
 
     function getFavoriteIds() {
-        try { return JSON.parse(localStorage.getItem(FAVORITES_KEY) || "[]"); }
-        catch { return []; }
+        return getIdList(FAVORITES_KEY);
     }
 
-    function toggleFavoriteId(id) {
-        const ids = getFavoriteIds();
+    function setCollectionMembership(key, id, isMember) {
         const strId = String(id);
-        const idx = ids.indexOf(strId);
-        if (idx === -1) ids.push(strId);
-        else ids.splice(idx, 1);
-        localStorage.setItem(FAVORITES_KEY, JSON.stringify(ids));
+        const ids = getIdList(key).filter(x => x !== strId);
+        if (isMember) ids.push(strId);
+        setIdList(key, ids);
+    }
+
+    async function syncUserCollectionsFromServer() {
+        if (!currentUser) return;
+        try {
+            const res = await fetch("/api/collections");
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data && data.success) {
+                if (Array.isArray(data.saved_ids)) setIdList(SAVED_KEY, data.saved_ids);
+                if (Array.isArray(data.favorite_ids)) setIdList(FAVORITES_KEY, data.favorite_ids);
+            }
+        } catch {}
     }
 
     async function renderCollectionModal(targetListId, idList, emptyMsg, kind) {
         const list = document.getElementById(targetListId);
         if (!list) return;
         list.innerHTML = `<div class="muted small">Yükleniyor...</div>`;
+
+        try {
+            const endpoint = kind === "saved" ? "/api/collections?kind=saved" : "/api/collections?kind=favorites";
+            const colRes = await fetch(endpoint);
+            if (colRes.ok) {
+                const colData = await colRes.json();
+                if (colData && colData.success && Array.isArray(colData.items)) {
+                    if (!colData.items.length) {
+                        list.innerHTML = `<div class="muted small">${emptyMsg}</div>`;
+                        return;
+                    }
+                    list.innerHTML = colData.items.map(p => `
+                        <div class="comment-item" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                            <div>
+                                <strong>@${escapeHtml(p.username)}</strong>
+                                <div class="muted small">${escapeHtml(p.content || "[Medya İçerik]")}</div>
+                            </div>
+                            <button type="button" class="btn btn-outline btn-sm remove-collection-btn" data-id="${p.id}" data-kind="${kind}">Kaldır</button>
+                        </div>
+                    `).join("");
+                    return;
+                }
+            }
+        } catch {}
+
         if (!idList.length) {
             list.innerHTML = `<div class="muted small">${emptyMsg}</div>`;
             return;
         }
         const [pRes, sRes] = await Promise.all([
-            fetch("/api/posts?type=post"),
-            fetch("/api/posts?type=short")
+            fetch("/api/posts?type=post&limit=100"),
+            fetch("/api/posts?type=short&limit=100")
         ]);
-        const allItems = [...(await pRes.json()), ...(await sRes.json())];
+        const pData = await pRes.json();
+        const sData = await sRes.json();
+        const pArr = Array.isArray(pData) ? pData : (pData.posts || []);
+        const sArr = Array.isArray(sData) ? sData : (sData.posts || []);
+        const allItems = [...pArr, ...sArr];
         const matched = allItems.filter(item => idList.includes(String(item.id)));
         if (!matched.length) {
             list.innerHTML = `<div class="muted small">${emptyMsg}</div>`;
@@ -1634,8 +1993,8 @@ document.addEventListener("DOMContentLoaded", () => {
         list.innerHTML = matched.map(p => `
             <div class="comment-item" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
                 <div>
-                    <strong>@${p.username}</strong>
-                    <div class="muted small">${p.content || "[Medya İçerik]"}</div>
+                    <strong>@${escapeHtml(p.username)}</strong>
+                    <div class="muted small">${escapeHtml(p.content || "[Medya İçerik]")}</div>
                 </div>
                 <button type="button" class="btn btn-outline btn-sm remove-collection-btn" data-id="${p.id}" data-kind="${kind}">Kaldır</button>
             </div>
@@ -1672,11 +2031,21 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!remBtn) return;
         const id = remBtn.dataset.id;
         const kind = remBtn.dataset.kind;
+        const action = kind === "saved" ? "save" : "favorite";
+
+        try {
+            await fetch(`/api/posts/${id}/action`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action })
+            });
+        } catch {}
+
         if (kind === "saved") {
-            toggleSavedId(id);
+            setCollectionMembership(SAVED_KEY, id, false);
             await renderCollectionModal("saved-modal-list", getSavedIds(), "Henüz kaydedilmiş içerik yok.", "saved");
         } else {
-            toggleFavoriteId(id);
+            setCollectionMembership(FAVORITES_KEY, id, false);
             await renderCollectionModal("favorites-modal-list", getFavoriteIds(), "Henüz favori içerik yok.", "favorites");
         }
         playSound("delete");
@@ -1838,103 +2207,6 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    // --- 12. GELİŞMİŞ MESAJLAŞMA (YANITLAMA & ARAMA) ---
-    let replyToText = null;
-    const replyPreview = document.getElementById("reply-preview");
-    const replyPreviewText = document.getElementById("reply-preview-text");
-    const chatSearchInput = document.getElementById("chat-search-input");
-
-    document.getElementById("cancel-reply-btn")?.addEventListener("click", () => {
-        replyToText = null;
-        replyPreview?.classList.add("hidden");
-    });
-
-    function enhanceChatMessages() {
-        document.querySelectorAll("#chat-messages .chat-msg").forEach(msgEl => {
-            if (msgEl.dataset.faz3Ready) return;
-            msgEl.dataset.faz3Ready = "1";
-
-            const actions = msgEl.querySelector(".msg-actions");
-            if (actions) {
-                const replyBtn = document.createElement("button");
-                replyBtn.type = "button";
-                replyBtn.className = "msg-action-btn reply-msg-btn";
-                replyBtn.title = "Yanıtla";
-                replyBtn.textContent = "↩️";
-                actions.prepend(replyBtn);
-            }
-        });
-        applyChatSearchFilter();
-    }
-
-    function applyChatSearchFilter() {
-        const q = chatSearchInput?.value.trim().toLowerCase() || "";
-        document.querySelectorAll("#chat-messages .chat-msg").forEach(msgEl => {
-            msgEl.style.display = (!q || msgEl.textContent.toLowerCase().includes(q)) ? "" : "none";
-        });
-    }
-
-    chatSearchInput?.addEventListener("input", applyChatSearchFilter);
-
-    document.getElementById("chat-messages")?.addEventListener("click", (e) => {
-        const replyBtn = e.target.closest(".reply-msg-btn");
-        if (replyBtn) {
-            const msgEl = replyBtn.closest(".chat-msg");
-            const fullText = msgEl?.childNodes[0]?.textContent?.trim() || msgEl?.querySelector("strong")?.textContent || "Mesaj";
-            replyToText = fullText.slice(0, 60);
-            if (replyPreviewText) replyPreviewText.textContent = `↩️ Yanıtlanan: ${replyToText}`;
-            replyPreview?.classList.remove("hidden");
-            chatInput?.focus();
-            playSound("click");
-        }
-    });
-
-    document.getElementById("send-chat-btn")?.addEventListener("click", () => {
-        if (replyToText && chatInput?.value.trim()) {
-            chatInput.value = `> "${replyToText}"\n${chatInput.value.trim()}`;
-            replyToText = null;
-            replyPreview?.classList.add("hidden");
-        }
-    }, true);
-
-    chatInput?.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.shiftKey && replyToText && chatInput.value.trim()) {
-            chatInput.value = `> "${replyToText}"\n${chatInput.value.trim()}`;
-            replyToText = null;
-            replyPreview?.classList.add("hidden");
-        }
-    }, true);
-
-    document.getElementById("leave-group-btn")?.addEventListener("click", () => {
-        if (!confirm("Bu gruptan ayrılmak istediğine emin misin?")) return;
-        document.getElementById("chat-box")?.classList.add("hidden");
-        stopAutoRefresh();
-        activeGroupId = null;
-        renderPinnedBar("");
-        if (chatSearchInput) chatSearchInput.value = "";
-        replyToText = null;
-        replyPreview?.classList.add("hidden");
-        playSound("delete");
-        showToast("Gruptan ayrıldın.");
-    });
-
-    const chatBoxEl = document.getElementById("chat-messages");
-    if (chatBoxEl) {
-        const chatObserver = new MutationObserver((mutations) => {
-            enhanceChatMessages();
-            if (!getSettings().animations) return;
-            mutations.forEach(m => {
-                m.addedNodes.forEach(node => {
-                    if (node.nodeType === 1 && node.classList?.contains("chat-msg")) {
-                        node.classList.add("highlight-msg");
-                        setTimeout(() => node.classList.remove("highlight-msg"), 900);
-                    }
-                });
-            });
-        });
-        chatObserver.observe(chatBoxEl, { childList: true });
-    }
-
     // --- 13. ANİMASYON & UÇUŞAN EFEKTLER ---
     function syncAnimationClass() {
         const s = getSettings();
@@ -2043,7 +2315,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const commentsStatEl = document.getElementById("preview-stat-comments");
 
         if (handleEl) handleEl.textContent = `@${username}`;
-        if (avatarEl) avatarEl.innerHTML = username.slice(0, 2).toUpperCase();
+        if (avatarEl) avatarEl.innerHTML = escapeHtml(username.slice(0, 2).toUpperCase());
         if (bioEl) bioEl.textContent = "Yükleniyor...";
         if (metaEl) metaEl.textContent = username === currentUser ? "● Senin Profilin" : "SimpleTalk Üyesi";
         if (postsStatEl) postsStatEl.textContent = "0";
@@ -2060,7 +2332,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (postsStatEl) postsStatEl.textContent = info.posts_count ?? 0;
                 if (commentsStatEl) commentsStatEl.textContent = info.comments_count ?? 0;
                 if (avatarEl && info.avatar) {
-                    avatarEl.innerHTML = `<img src="${info.avatar}" alt="${username}">`;
+                    avatarEl.innerHTML = `<img src="${escapeHtml(info.avatar)}" alt="${escapeHtml(username)}">`;
                 }
             } else if (bioEl) {
                 bioEl.textContent = "Biyografi bilgisi bulunmuyor.";
@@ -2143,7 +2415,9 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // --- Başlangıç ---
-    checkMe();
-    loadPosts("post");
-    refreshNotificationsBadge();
+    (async () => {
+        await checkMe();
+        await loadPosts("post", false);
+        await refreshNotificationsBadge();
+    })();
 });
