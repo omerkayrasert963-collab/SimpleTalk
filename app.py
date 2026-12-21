@@ -1,5 +1,6 @@
 import os
 import json
+import time
 import sqlite3
 import base64
 import uuid
@@ -31,6 +32,10 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "simpletalk-dev-secret-key-2026")
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+if os.environ.get("FLASK_ENV") == "production" or DATABASE_URL:
+    app.config["SESSION_COOKIE_SECURE"] = True
 
 
 def is_postgres():
@@ -115,7 +120,7 @@ def get_db():
         dsn = DATABASE_URL
         if dsn.startswith("postgres://"):
             dsn = "postgresql://" + dsn[len("postgres://"):]
-        if "sslmode=" not in dsn and ("render.com" in dsn or "localhost" not in dsn and "127.0.0.1" not in dsn):
+        if "sslmode=" not in dsn and ("render.com" in dsn or ("localhost" not in dsn and "127.0.0.1" not in dsn)):
             sep = "&" if "?" in dsn else "?"
             dsn = f"{dsn}{sep}sslmode=require"
         raw = psycopg2.connect(dsn)
@@ -258,6 +263,19 @@ def init_db():
             )
         """)
 
+        conn.execute(f"""
+            CREATE TABLE IF NOT EXISTS reports (
+                id {pk_col},
+                reporter_key TEXT NOT NULL,
+                target_type TEXT NOT NULL,
+                target_id INTEGER,
+                target_username TEXT DEFAULT '',
+                reason TEXT NOT NULL,
+                detail TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            )
+        """)
+
         count = conn.execute("SELECT COUNT(*) AS c FROM groups_table").fetchone()["c"]
         if count == 0:
             conn.execute("""
@@ -277,6 +295,9 @@ def init_db():
 init_db()
 
 TYPING_STATE = {}
+LOGIN_ATTEMPTS = {}
+MAX_LOGIN_ATTEMPTS = 8
+LOGIN_WINDOW_SECONDS = 300
 
 
 def current_username():
@@ -291,6 +312,29 @@ def current_actor_key():
     return f"guest:{session['guest_actor_id']}"
 
 
+def get_client_ip():
+    forwarded = (request.headers.get("X-Forwarded-For") or "").split(",")[0].strip()
+    return forwarded or (request.remote_addr or "unknown")
+
+
+def is_login_rate_limited(ip_key):
+    now = time.time()
+    recent = [ts for ts in LOGIN_ATTEMPTS.get(ip_key, []) if now - ts < LOGIN_WINDOW_SECONDS]
+    LOGIN_ATTEMPTS[ip_key] = recent
+    return len(recent) >= MAX_LOGIN_ATTEMPTS
+
+
+def record_failed_login(ip_key):
+    now = time.time()
+    recent = [ts for ts in LOGIN_ATTEMPTS.get(ip_key, []) if now - ts < LOGIN_WINDOW_SECONDS]
+    recent.append(now)
+    LOGIN_ATTEMPTS[ip_key] = recent
+
+
+def clear_failed_logins(ip_key):
+    LOGIN_ATTEMPTS.pop(ip_key, None)
+
+
 def add_notification(message, target_user=""):
     with get_db() as conn:
         conn.execute("""
@@ -300,10 +344,36 @@ def add_notification(message, target_user=""):
         conn.commit()
 
 
+def has_valid_magic_bytes(header_bytes, ext):
+    if ext == ".png":
+        return header_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    if ext in {".jpg", ".jpeg"}:
+        return header_bytes.startswith(b"\xff\xd8\xff")
+    if ext == ".gif":
+        return header_bytes.startswith((b"GIF87a", b"GIF89a"))
+    if ext == ".webp":
+        return len(header_bytes) >= 12 and header_bytes[:4] == b"RIFF" and header_bytes[8:12] == b"WEBP"
+    if ext == ".wav":
+        return len(header_bytes) >= 12 and header_bytes[:4] == b"RIFF" and header_bytes[8:12] == b"WAVE"
+    if ext == ".ogg":
+        return header_bytes.startswith(b"OggS")
+    if ext == ".mp3":
+        return header_bytes.startswith((b"ID3", b"\xff\xfb", b"\xff\xf3", b"\xff\xf2"))
+    if ext == ".webm":
+        return header_bytes.startswith(b"\x1a\x45\xdf\xa3")
+    if ext in {".mp4", ".mov", ".m4a"}:
+        return len(header_bytes) >= 8 and header_bytes[4:8] == b"ftyp"
+    return False
+
+
 def save_uploaded_file(file_storage):
     ext = os.path.splitext(file_storage.filename or "")[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise ValueError("Desteklenmeyen dosya türü.")
+    head = file_storage.stream.read(16)
+    file_storage.stream.seek(0)
+    if not has_valid_magic_bytes(head, ext):
+        raise ValueError("Dosya içeriği uzantısıyla uyuşmuyor.")
     fname = f"{uuid.uuid4().hex}{ext}"
     fpath = os.path.join(UPLOAD_DIR, fname)
     file_storage.save(fpath)
@@ -323,7 +393,7 @@ def save_base64_audio(data_url):
         ext = ".wav"
     fname = f"voice_{uuid.uuid4().hex}{ext}"
     fpath = os.path.join(UPLOAD_DIR, fname)
-    raw = base64.b64decode(b64)
+    raw = base64.b64decode(b64, validate=True)
     if len(raw) > MAX_UPLOAD_BYTES:
         raise ValueError("Ses dosyası çok büyük.")
     with open(fpath, "wb") as f:
@@ -402,8 +472,8 @@ def api_register():
     data = request.get_json(silent=True) or {}
     username = (data.get("username") or "").strip().lstrip("@")
     password = data.get("password") or ""
-    if len(username) < 2 or len(password) < 4:
-        return jsonify({"success": False, "message": "Kullanıcı adı en az 2, şifre en az 4 karakter olmalı."})
+    if len(username) < 2 or len(username) > 30 or len(password) < 4:
+        return jsonify({"success": False, "message": "Kullanıcı adı 2-30 karakter, şifre en az 4 karakter olmalı."})
     with get_db() as conn:
         exists = conn.execute("SELECT id FROM users WHERE LOWER(username) = LOWER(?)", (username,)).fetchone()
         if exists:
@@ -420,13 +490,19 @@ def api_register():
 
 @app.route("/api/login", methods=["POST"])
 def api_login():
+    ip_key = get_client_ip()
+    if is_login_rate_limited(ip_key):
+        return jsonify({"success": False, "message": "Çok fazla hatalı giriş denemesi. Lütfen birkaç dakika sonra tekrar dene."}), 429
+
     data = request.get_json(silent=True) or {}
     username = (data.get("username") or "").strip().lstrip("@")
     password = data.get("password") or ""
     with get_db() as conn:
         user = conn.execute("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", (username,)).fetchone()
         if not user or not check_password_hash(user["password_hash"], password):
+            record_failed_login(ip_key)
             return jsonify({"success": False, "message": "Kullanıcı adı veya şifre hatalı."})
+    clear_failed_logins(ip_key)
     session["username"] = user["username"]
     return jsonify({"success": True, "username": user["username"]})
 
@@ -447,8 +523,8 @@ def api_update_account():
     current_password = data.get("current_password") or ""
     new_password = data.get("new_password") or ""
 
-    if len(new_username) < 2:
-        return jsonify({"success": False, "message": "Kullanıcı adı en az 2 karakter olmalı."})
+    if len(new_username) < 2 or len(new_username) > 30:
+        return jsonify({"success": False, "message": "Kullanıcı adı 2-30 karakter olmalı."})
 
     with get_db() as conn:
         user = conn.execute("SELECT * FROM users WHERE username = ?", (uname,)).fetchone()
@@ -489,7 +565,14 @@ def api_profile():
         return jsonify({"success": False, "message": "Profil güncellemek için giriş yapmalısın."})
     data = request.get_json(silent=True) or {}
     bio = (data.get("bio") or "")[:200]
-    avatar = data.get("avatar") or ""
+    avatar = (data.get("avatar") or "").strip()
+    if avatar and not (
+        avatar.startswith("/static/uploads/")
+        or avatar.startswith("data:image/")
+        or avatar.startswith("https://")
+        or avatar.startswith("http://")
+    ):
+        return jsonify({"success": False, "message": "Geçersiz avatar bağlantısı."}), 400
     with get_db() as conn:
         conn.execute("UPDATE users SET bio = ?, avatar = ? WHERE username = ?", (bio, avatar, uname))
         conn.commit()
@@ -520,7 +603,7 @@ def api_posts():
             cur = conn.execute("""
                 INSERT INTO posts (username, content, media_url, post_type, likes, shares, saves, favorites, edited, created_at)
                 VALUES (?, ?, ?, ?, 0, 0, 0, 0, 0, ?)
-            """, (uname, content, media_url, post_type, created_at))
+            """, (uname, content[:2000], media_url, post_type, created_at))
             conn.commit()
             add_notification(f"@{uname} yeni bir {'Shorts' if post_type == 'short' else 'gönderi'} paylaştı.")
             return jsonify({"success": True, "id": cur.lastrowid})
@@ -628,7 +711,7 @@ def api_post_modify(post_id):
             if not session.get("username") or post["username"] != session.get("username"):
                 return jsonify({"success": False, "message": "Yalnızca kendi gönderini düzenleyebilirsin."}), 403
             data = request.get_json(silent=True) or {}
-            new_content = (data.get("content") or "").strip()
+            new_content = (data.get("content") or "").strip()[:2000]
             if not new_content:
                 return jsonify({"success": False, "message": "İçerik boş olamaz."}), 400
             conn.execute("UPDATE posts SET content = ?, edited = 1 WHERE id = ?", (new_content, post_id))
@@ -729,7 +812,7 @@ def api_post_action(post_id):
 @app.route("/api/posts/<int:post_id>/comments", methods=["POST"])
 def api_post_comments(post_id):
     data = request.get_json(silent=True) or {}
-    text = (data.get("text") or "").strip()
+    text = (data.get("text") or "").strip()[:1000]
     if not text:
         return jsonify({"success": False, "message": "Yorum boş olamaz."}), 400
     uname = current_username()
@@ -749,9 +832,9 @@ def api_groups():
     with get_db() as conn:
         if request.method == "POST":
             data = request.get_json(silent=True) or {}
-            name = (data.get("name") or "").strip()
-            creator = (data.get("creator") or "").strip() or current_username()
-            description = (data.get("description") or "").strip()
+            name = (data.get("name") or "").strip()[:80]
+            creator = (data.get("creator") or "").strip()[:30] or current_username()
+            description = (data.get("description") or "").strip()[:240]
             if not name:
                 return jsonify({"success": False, "message": "Grup adı zorunludur."})
             cur = conn.execute("""
@@ -841,6 +924,8 @@ def api_group_messages(group_id):
             data = request.get_json(silent=True) or {}
             content = (data.get("content") or "").strip()
             msg_type = data.get("msg_type") or "text"
+            if msg_type == "text":
+                content = content[:2000]
             raw_reply_id = data.get("reply_to_id")
             reply_to_id = int(raw_reply_id) if isinstance(raw_reply_id, (int, str)) and str(raw_reply_id).isdigit() else None
             reply_to_preview = (data.get("reply_to_preview") or "").strip()[:120]
@@ -914,7 +999,7 @@ def api_message_modify(msg_id):
             return jsonify({"success": False, "message": "Yalnızca kendi mesajını değiştirebilirsin."}), 403
         if request.method == "PUT":
             data = request.get_json(silent=True) or {}
-            new_content = (data.get("content") or "").strip()
+            new_content = (data.get("content") or "").strip()[:2000]
             if not new_content:
                 return jsonify({"success": False, "message": "Mesaj boş olamaz."}), 400
             conn.execute("UPDATE messages SET content = ? WHERE id = ?", (new_content, msg_id))
@@ -930,8 +1015,8 @@ def api_message_modify(msg_id):
 def api_message_react(msg_id):
     data = request.get_json(silent=True) or {}
     emoji = (data.get("emoji") or "").strip()
-    if not emoji:
-        return jsonify({"success": False, "message": "Emoji gerekli."}), 400
+    if emoji not in {"❤️", "😂"}:
+        return jsonify({"success": False, "message": "Geçersiz tepki emojisi."}), 400
 
     with get_db() as conn:
         msg = conn.execute("SELECT reactions_json FROM messages WHERE id = ?", (msg_id,)).fetchone()
@@ -960,6 +1045,31 @@ def api_typing(group_id):
     active = [u for u, ts in group_map.items() if now - ts < 3.0]
     TYPING_STATE[group_id] = {u: ts for u, ts in group_map.items() if now - ts < 3.0}
     return jsonify({"typing": active})
+
+
+@app.route("/api/reports", methods=["POST"])
+def api_create_report():
+    data = request.get_json(silent=True) or {}
+    target_type = (data.get("target_type") or "").strip().lower()
+    if target_type not in {"post", "short", "message"}:
+        return jsonify({"success": False, "message": "Geçersiz şikayet türü."}), 400
+
+    raw_id = data.get("target_id")
+    target_id = int(raw_id) if isinstance(raw_id, (int, str)) and str(raw_id).isdigit() else None
+    target_username = (data.get("target_username") or "").strip().lstrip("@")[:30]
+    reason = (data.get("reason") or "other").strip()[:40]
+    detail = (data.get("detail") or "").strip()[:500]
+    reporter = current_actor_key()
+    created_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    with get_db() as conn:
+        conn.execute("""
+            INSERT INTO reports (reporter_key, target_type, target_id, target_username, reason, detail, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (reporter, target_type, target_id, target_username, reason, detail, created_at))
+        conn.commit()
+
+    return jsonify({"success": True, "message": "Şikayetiniz alındı."})
 
 
 @app.route("/api/notifications", methods=["GET", "DELETE"])
