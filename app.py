@@ -12,8 +12,16 @@ DB_PATH = os.path.join(BASE_DIR, "simpletalk.db")
 UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
+ALLOWED_EXTENSIONS = {
+    ".png", ".jpg", ".jpeg", ".gif", ".webp",
+    ".mp4", ".webm", ".mov",
+    ".ogg", ".mp3", ".wav", ".m4a"
+}
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 50 MB
+
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "simpletalk-dev-secret-key-2026")
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 
 
 def get_db():
@@ -62,6 +70,36 @@ def init_db():
         ensure_column(conn, "posts", "edited", "INTEGER DEFAULT 0")
 
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS post_likes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                post_id INTEGER NOT NULL,
+                actor_key TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(post_id, actor_key)
+            )
+        """)
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS post_saves (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                post_id INTEGER NOT NULL,
+                actor_key TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(post_id, actor_key)
+            )
+        """)
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS post_favorites (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                post_id INTEGER NOT NULL,
+                actor_key TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                UNIQUE(post_id, actor_key)
+            )
+        """)
+
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS comments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 post_id INTEGER NOT NULL,
@@ -93,10 +131,14 @@ def init_db():
                 content TEXT NOT NULL,
                 msg_type TEXT DEFAULT 'text',
                 reactions_json TEXT DEFAULT '{}',
+                reply_to_id INTEGER,
+                reply_to_preview TEXT DEFAULT '',
                 created_at TEXT NOT NULL
             )
         """)
         ensure_column(conn, "messages", "reactions_json", "TEXT DEFAULT '{}'")
+        ensure_column(conn, "messages", "reply_to_id", "INTEGER")
+        ensure_column(conn, "messages", "reply_to_preview", "TEXT DEFAULT ''")
 
         conn.execute("""
             CREATE TABLE IF NOT EXISTS notifications (
@@ -108,7 +150,6 @@ def init_db():
             )
         """)
 
-        # Varsayılan grup yoksa ekle
         count = conn.execute("SELECT COUNT(*) AS c FROM groups_table").fetchone()["c"]
         if count == 0:
             conn.execute("""
@@ -134,6 +175,14 @@ def current_username():
     return session.get("username") or "misafir"
 
 
+def current_actor_key():
+    if session.get("username"):
+        return f"user:{session['username'].lower()}"
+    if "guest_actor_id" not in session:
+        session["guest_actor_id"] = uuid.uuid4().hex
+    return f"guest:{session['guest_actor_id']}"
+
+
 def add_notification(message, target_user=""):
     with get_db() as conn:
         conn.execute("""
@@ -145,8 +194,8 @@ def add_notification(message, target_user=""):
 
 def save_uploaded_file(file_storage):
     ext = os.path.splitext(file_storage.filename or "")[1].lower()
-    if ext not in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".webm", ".mov", ".ogg", ".mp3", ".wav"}:
-        ext = ".bin"
+    if ext not in ALLOWED_EXTENSIONS:
+        raise ValueError("Desteklenmeyen dosya türü.")
     fname = f"{uuid.uuid4().hex}{ext}"
     fpath = os.path.join(UPLOAD_DIR, fname)
     file_storage.save(fpath)
@@ -166,9 +215,17 @@ def save_base64_audio(data_url):
         ext = ".wav"
     fname = f"voice_{uuid.uuid4().hex}{ext}"
     fpath = os.path.join(UPLOAD_DIR, fname)
+    raw = base64.b64decode(b64)
+    if len(raw) > MAX_UPLOAD_BYTES:
+        raise ValueError("Ses dosyası çok büyük.")
     with open(fpath, "wb") as f:
-        f.write(base64.b64decode(b64))
+        f.write(raw)
     return f"/static/uploads/{fname}"
+
+
+@app.errorhandler(413)
+def handle_large_file(e):
+    return jsonify({"success": False, "message": "Dosya boyutu en fazla 50 MB olabilir."}), 413
 
 
 @app.route("/")
@@ -333,13 +390,22 @@ def api_profile():
 
 @app.route("/api/posts", methods=["GET", "POST"])
 def api_posts():
+    actor = current_actor_key()
     with get_db() as conn:
         if request.method == "POST":
             content = (request.form.get("content") or "").strip()
             post_type = request.form.get("post_type") or "post"
+            if post_type not in {"post", "short"}:
+                post_type = "post"
             media_url = ""
             if "media" in request.files and request.files["media"].filename:
-                media_url = save_uploaded_file(request.files["media"])
+                try:
+                    media_url = save_uploaded_file(request.files["media"])
+                except ValueError as ve:
+                    return jsonify({"success": False, "message": str(ve)}), 400
+
+            if not content and not media_url:
+                return jsonify({"success": False, "message": "İçerik veya medya gerekli."}), 400
 
             uname = current_username()
             created_at = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -352,18 +418,46 @@ def api_posts():
             return jsonify({"success": True, "id": cur.lastrowid})
 
         post_type = request.args.get("type")
+        limit = max(1, min(100, int(request.args.get("limit", 10) or 10)))
+        offset = max(0, int(request.args.get("offset", 0) or 0))
+
         if post_type:
-            rows = conn.execute("SELECT * FROM posts WHERE post_type = ? ORDER BY id DESC", (post_type,)).fetchall()
+            rows = conn.execute(
+                "SELECT * FROM posts WHERE post_type = ? ORDER BY id DESC LIMIT ? OFFSET ?",
+                (post_type, limit + 1, offset)
+            ).fetchall()
         else:
-            rows = conn.execute("SELECT * FROM posts ORDER BY id DESC").fetchall()
+            rows = conn.execute(
+                "SELECT * FROM posts ORDER BY id DESC LIMIT ? OFFSET ?",
+                (limit + 1, offset)
+            ).fetchall()
+
+        has_more = len(rows) > limit
+        page_rows = rows[:limit]
 
         user_avatars = {
             r["username"]: (r["avatar"] or "")
             for r in conn.execute("SELECT username, avatar FROM users").fetchall()
         }
 
+        liked_ids = {
+            r["post_id"] for r in conn.execute(
+                "SELECT post_id FROM post_likes WHERE actor_key = ?", (actor,)
+            ).fetchall()
+        }
+        saved_ids = {
+            r["post_id"] for r in conn.execute(
+                "SELECT post_id FROM post_saves WHERE actor_key = ?", (actor,)
+            ).fetchall()
+        }
+        fav_ids = {
+            r["post_id"] for r in conn.execute(
+                "SELECT post_id FROM post_favorites WHERE actor_key = ?", (actor,)
+            ).fetchall()
+        }
+
         result = []
-        for r in rows:
+        for r in page_rows:
             comments = [
                 dict(c) for c in conn.execute(
                     "SELECT id, post_id, username, text, created_at FROM comments WHERE post_id = ? ORDER BY id ASC",
@@ -373,13 +467,50 @@ def api_posts():
             item = dict(r)
             item["avatar"] = user_avatars.get(r["username"], "")
             item["comments"] = comments
+            item["liked_by_me"] = r["id"] in liked_ids
+            item["saved_by_me"] = r["id"] in saved_ids
+            item["favorited_by_me"] = r["id"] in fav_ids
             result.append(item)
-        return jsonify(result)
+
+        return jsonify({
+            "posts": result,
+            "has_more": has_more
+        })
+
+
+@app.route("/api/collections")
+def api_collections():
+    actor = current_actor_key()
+    kind = (request.args.get("kind") or "").strip().lower()
+
+    with get_db() as conn:
+        saved_rows = conn.execute(
+            "SELECT post_id FROM post_saves WHERE actor_key = ? ORDER BY id DESC", (actor,)
+        ).fetchall()
+        fav_rows = conn.execute(
+            "SELECT post_id FROM post_favorites WHERE actor_key = ? ORDER BY id DESC", (actor,)
+        ).fetchall()
+
+        saved_ids = [r["post_id"] for r in saved_rows]
+        favorite_ids = [r["post_id"] for r in fav_rows]
+
+        target_ids = saved_ids if kind == "saved" else (favorite_ids if kind == "favorites" else [])
+        items = []
+        for pid in target_ids:
+            row = conn.execute("SELECT * FROM posts WHERE id = ?", (pid,)).fetchone()
+            if row:
+                items.append(dict(row))
+
+        return jsonify({
+            "success": True,
+            "saved_ids": saved_ids,
+            "favorite_ids": favorite_ids,
+            "items": items
+        })
 
 
 @app.route("/api/posts/<int:post_id>", methods=["PUT", "DELETE"])
 def api_post_modify(post_id):
-    uname = current_username()
     with get_db() as conn:
         post = conn.execute("SELECT * FROM posts WHERE id = ?", (post_id,)).fetchone()
         if not post:
@@ -399,6 +530,9 @@ def api_post_modify(post_id):
         if not session.get("username") or post["username"] != session.get("username"):
             return jsonify({"success": False, "message": "Yalnızca kendi gönderini silebilirsin."}), 403
         conn.execute("DELETE FROM comments WHERE post_id = ?", (post_id,))
+        conn.execute("DELETE FROM post_likes WHERE post_id = ?", (post_id,))
+        conn.execute("DELETE FROM post_saves WHERE post_id = ?", (post_id,))
+        conn.execute("DELETE FROM post_favorites WHERE post_id = ?", (post_id,))
         conn.execute("DELETE FROM posts WHERE id = ?", (post_id,))
         conn.commit()
         return jsonify({"success": True})
@@ -408,22 +542,75 @@ def api_post_modify(post_id):
 def api_post_action(post_id):
     data = request.get_json(silent=True) or {}
     act = data.get("action")
-    col_map = {"like": "likes", "share": "shares", "save": "saves", "favorite": "favorites"}
-    col = col_map.get(act)
-    if not col:
-        return jsonify({"success": False, "message": "Geçersiz işlem."}), 400
+    actor = current_actor_key()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
 
     with get_db() as conn:
         post = conn.execute("SELECT * FROM posts WHERE id = ?", (post_id,)).fetchone()
         if not post:
             return jsonify({"success": False, "message": "Gönderi bulunamadı."}), 404
-        conn.execute(f"UPDATE posts SET {col} = {col} + 1 WHERE id = ?", (post_id,))
+
+        active = True
+        if act == "like":
+            existing = conn.execute(
+                "SELECT id FROM post_likes WHERE post_id = ? AND actor_key = ?", (post_id, actor)
+            ).fetchone()
+            if existing:
+                conn.execute("DELETE FROM post_likes WHERE id = ?", (existing["id"],))
+                active = False
+            else:
+                conn.execute(
+                    "INSERT INTO post_likes (post_id, actor_key, created_at) VALUES (?, ?, ?)",
+                    (post_id, actor, now_str)
+                )
+                active = True
+                add_notification(f"@{current_username()}, @{post['username']} adlı kullanıcının gönderisini beğendi.")
+            cnt = conn.execute("SELECT COUNT(*) AS c FROM post_likes WHERE post_id = ?", (post_id,)).fetchone()["c"]
+            conn.execute("UPDATE posts SET likes = ? WHERE id = ?", (cnt, post_id))
+
+        elif act == "save":
+            existing = conn.execute(
+                "SELECT id FROM post_saves WHERE post_id = ? AND actor_key = ?", (post_id, actor)
+            ).fetchone()
+            if existing:
+                conn.execute("DELETE FROM post_saves WHERE id = ?", (existing["id"],))
+                active = False
+            else:
+                conn.execute(
+                    "INSERT INTO post_saves (post_id, actor_key, created_at) VALUES (?, ?, ?)",
+                    (post_id, actor, now_str)
+                )
+                active = True
+            cnt = conn.execute("SELECT COUNT(*) AS c FROM post_saves WHERE post_id = ?", (post_id,)).fetchone()["c"]
+            conn.execute("UPDATE posts SET saves = ? WHERE id = ?", (cnt, post_id))
+
+        elif act == "favorite":
+            existing = conn.execute(
+                "SELECT id FROM post_favorites WHERE post_id = ? AND actor_key = ?", (post_id, actor)
+            ).fetchone()
+            if existing:
+                conn.execute("DELETE FROM post_favorites WHERE id = ?", (existing["id"],))
+                active = False
+            else:
+                conn.execute(
+                    "INSERT INTO post_favorites (post_id, actor_key, created_at) VALUES (?, ?, ?)",
+                    (post_id, actor, now_str)
+                )
+                active = True
+            cnt = conn.execute("SELECT COUNT(*) AS c FROM post_favorites WHERE post_id = ?", (post_id,)).fetchone()["c"]
+            conn.execute("UPDATE posts SET favorites = ? WHERE id = ?", (cnt, post_id))
+
+        elif act == "share":
+            conn.execute("UPDATE posts SET shares = shares + 1 WHERE id = ?", (post_id,))
+
+        else:
+            return jsonify({"success": False, "message": "Geçersiz işlem."}), 400
+
         conn.commit()
         updated = conn.execute("SELECT * FROM posts WHERE id = ?", (post_id,)).fetchone()
-        if act == "like":
-            add_notification(f"@{current_username()}, @{post['username']} adlı kullanıcının gönderisini beğendi.")
         return jsonify({
             "success": True,
+            "active": active,
             "likes": updated["likes"],
             "shares": updated["shares"],
             "saves": updated["saves"],
@@ -522,15 +709,23 @@ def api_group_messages(group_id):
         if request.method == "POST":
             uname = current_username()
             created_at = datetime.now().strftime("%H:%M")
+
             if "file" in request.files and request.files["file"].filename:
                 f = request.files["file"]
-                url = save_uploaded_file(f)
+                try:
+                    url = save_uploaded_file(f)
+                except ValueError as ve:
+                    return jsonify({"success": False, "message": str(ve)}), 400
                 mime = f.mimetype or ""
                 msg_type = "video" if mime.startswith("video/") else "image"
+                raw_reply_id = (request.form.get("reply_to_id") or "").strip()
+                reply_to_id = int(raw_reply_id) if raw_reply_id.isdigit() else None
+                reply_to_preview = (request.form.get("reply_to_preview") or "").strip()[:120]
+
                 cur = conn.execute("""
-                    INSERT INTO messages (group_id, username, content, msg_type, reactions_json, created_at)
-                    VALUES (?, ?, ?, ?, '{}', ?)
-                """, (group_id, uname, url, msg_type, created_at))
+                    INSERT INTO messages (group_id, username, content, msg_type, reactions_json, reply_to_id, reply_to_preview, created_at)
+                    VALUES (?, ?, ?, ?, '{}', ?, ?, ?)
+                """, (group_id, uname, url, msg_type, reply_to_id, reply_to_preview, created_at))
                 conn.commit()
                 add_notification(f"@{uname} grupta medya paylaştı.")
                 return jsonify({"success": True, "id": cur.lastrowid})
@@ -538,15 +733,22 @@ def api_group_messages(group_id):
             data = request.get_json(silent=True) or {}
             content = (data.get("content") or "").strip()
             msg_type = data.get("msg_type") or "text"
+            raw_reply_id = data.get("reply_to_id")
+            reply_to_id = int(raw_reply_id) if isinstance(raw_reply_id, (int, str)) and str(raw_reply_id).isdigit() else None
+            reply_to_preview = (data.get("reply_to_preview") or "").strip()[:120]
+
             if not content:
                 return jsonify({"success": False, "message": "Mesaj boş olamaz."}), 400
             if msg_type == "audio" and content.startswith("data:audio/"):
-                content = save_base64_audio(content)
+                try:
+                    content = save_base64_audio(content)
+                except ValueError as ve:
+                    return jsonify({"success": False, "message": str(ve)}), 400
 
             cur = conn.execute("""
-                INSERT INTO messages (group_id, username, content, msg_type, reactions_json, created_at)
-                VALUES (?, ?, ?, ?, '{}', ?)
-            """, (group_id, uname, content, msg_type, created_at))
+                INSERT INTO messages (group_id, username, content, msg_type, reactions_json, reply_to_id, reply_to_preview, created_at)
+                VALUES (?, ?, ?, ?, '{}', ?, ?, ?)
+            """, (group_id, uname, content, msg_type, reply_to_id, reply_to_preview, created_at))
             conn.commit()
             add_notification(f"@{uname} grupta yeni mesaj gönderdi.")
             return jsonify({"success": True, "id": cur.lastrowid})
@@ -554,10 +756,28 @@ def api_group_messages(group_id):
         grp = conn.execute("SELECT pinned_message FROM groups_table WHERE id = ?", (group_id,)).fetchone()
         pinned_message = grp["pinned_message"] if grp else ""
 
-        rows = conn.execute(
-            "SELECT * FROM messages WHERE group_id = ? ORDER BY id ASC",
-            (group_id,)
-        ).fetchall()
+        total_count = conn.execute(
+            "SELECT COUNT(*) AS c FROM messages WHERE group_id = ?", (group_id,)
+        ).fetchone()["c"]
+
+        limit = max(1, min(100, int(request.args.get("limit", 30) or 30)))
+        before_id_arg = request.args.get("before_id")
+        before_id = int(before_id_arg) if before_id_arg and before_id_arg.isdigit() else None
+
+        if before_id is not None:
+            desc_rows = conn.execute(
+                "SELECT * FROM messages WHERE group_id = ? AND id < ? ORDER BY id DESC LIMIT ?",
+                (group_id, before_id, limit + 1)
+            ).fetchall()
+        else:
+            desc_rows = conn.execute(
+                "SELECT * FROM messages WHERE group_id = ? ORDER BY id DESC LIMIT ?",
+                (group_id, limit + 1)
+            ).fetchall()
+
+        has_more = len(desc_rows) > limit
+        rows = list(reversed(desc_rows[:limit]))
+
         msgs = []
         for r in rows:
             d = dict(r)
@@ -569,7 +789,9 @@ def api_group_messages(group_id):
 
         return jsonify({
             "pinned_message": pinned_message,
-            "messages": msgs
+            "messages": msgs,
+            "has_more": has_more,
+            "total_count": total_count
         })
 
 
