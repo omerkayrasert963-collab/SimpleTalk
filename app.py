@@ -7,10 +7,19 @@ from datetime import datetime
 from flask import Flask, render_template, request, jsonify, session
 from werkzeug.security import generate_password_hash, check_password_hash
 
+try:
+    import psycopg2
+    from psycopg2.extras import RealDictCursor
+except ImportError:
+    psycopg2 = None
+    RealDictCursor = None
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "simpletalk.db")
 UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+DATABASE_URL = (os.environ.get("DATABASE_URL") or "").strip()
 
 ALLOWED_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp",
@@ -24,23 +33,122 @@ app.secret_key = os.environ.get("SECRET_KEY", "simpletalk-dev-secret-key-2026")
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
 
 
+def is_postgres():
+    return bool(DATABASE_URL)
+
+
+def adapt_sql(sql):
+    if not is_postgres():
+        return sql
+    converted = sql.replace("?", "%s")
+    if "INSERT OR IGNORE" in converted:
+        converted = converted.replace("INSERT OR IGNORE", "INSERT")
+        if "ON CONFLICT" not in converted:
+            converted = converted.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+    return converted
+
+
+class DbCursorWrapper:
+    def __init__(self, cur, postgres=False):
+        self._cur = cur
+        self._postgres = postgres
+        self.lastrowid = getattr(cur, "lastrowid", None)
+
+    def execute(self, sql, params=()):
+        q = adapt_sql(sql)
+        p = tuple(params) if params is not None else ()
+        trimmed = q.strip().rstrip(";")
+        is_insert = trimmed.upper().startswith("INSERT") and "ON CONFLICT DO NOTHING" not in trimmed.upper()
+        if self._postgres and is_insert and "RETURNING" not in trimmed.upper():
+            q_ret = trimmed + " RETURNING id"
+            self._cur.execute(q_ret, p)
+            row = self._cur.fetchone()
+            if row:
+                self.lastrowid = row["id"] if isinstance(row, dict) else row[0]
+        else:
+            self._cur.execute(q, p)
+        return self
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+
+class DbConnWrapper:
+    def __init__(self, raw_conn, postgres=False):
+        self._conn = raw_conn
+        self._postgres = postgres
+
+    def execute(self, sql, params=()):
+        cur = self._conn.cursor(cursor_factory=RealDictCursor) if self._postgres else self._conn.cursor()
+        wrapper = DbCursorWrapper(cur, postgres=self._postgres)
+        return wrapper.execute(sql, params)
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        try:
+            if exc_type:
+                self._conn.rollback()
+            else:
+                self._conn.commit()
+        finally:
+            self._conn.close()
+
+
 def get_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    if is_postgres():
+        if psycopg2 is None:
+            raise RuntimeError("psycopg2 yüklü değil; requirements.txt içine psycopg2-binary ekleyin.")
+        dsn = DATABASE_URL
+        if dsn.startswith("postgres://"):
+            dsn = "postgresql://" + dsn[len("postgres://"):]
+        if "sslmode=" not in dsn and ("render.com" in dsn or "localhost" not in dsn and "127.0.0.1" not in dsn):
+            sep = "&" if "?" in dsn else "?"
+            dsn = f"{dsn}{sep}sslmode=require"
+        raw = psycopg2.connect(dsn)
+        return DbConnWrapper(raw, postgres=True)
+
+    raw = sqlite3.connect(DB_PATH)
+    raw.row_factory = sqlite3.Row
+    return DbConnWrapper(raw, postgres=False)
 
 
 def ensure_column(conn, table, column, col_def):
-    cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+    if is_postgres():
+        rows = conn.execute(
+            """
+            SELECT column_name
+            FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = ?
+            """,
+            (table,)
+        ).fetchall()
+        cols = [r["column_name"] for r in rows]
+    else:
+        cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()]
     if column not in cols:
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_def}")
 
 
 def init_db():
+    pk_col = "SERIAL PRIMARY KEY" if is_postgres() else "INTEGER PRIMARY KEY AUTOINCREMENT"
     with get_db() as conn:
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 username TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
                 avatar TEXT DEFAULT '',
@@ -51,9 +159,9 @@ def init_db():
         ensure_column(conn, "users", "avatar", "TEXT DEFAULT ''")
         ensure_column(conn, "users", "bio", "TEXT DEFAULT ''")
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS posts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 username TEXT NOT NULL,
                 content TEXT DEFAULT '',
                 media_url TEXT DEFAULT '',
@@ -69,9 +177,9 @@ def init_db():
         ensure_column(conn, "posts", "favorites", "INTEGER DEFAULT 0")
         ensure_column(conn, "posts", "edited", "INTEGER DEFAULT 0")
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS post_likes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 post_id INTEGER NOT NULL,
                 actor_key TEXT NOT NULL,
                 created_at TEXT NOT NULL,
@@ -79,9 +187,9 @@ def init_db():
             )
         """)
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS post_saves (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 post_id INTEGER NOT NULL,
                 actor_key TEXT NOT NULL,
                 created_at TEXT NOT NULL,
@@ -89,9 +197,9 @@ def init_db():
             )
         """)
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS post_favorites (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 post_id INTEGER NOT NULL,
                 actor_key TEXT NOT NULL,
                 created_at TEXT NOT NULL,
@@ -99,9 +207,9 @@ def init_db():
             )
         """)
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS comments (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 post_id INTEGER NOT NULL,
                 username TEXT NOT NULL,
                 text TEXT NOT NULL,
@@ -109,9 +217,9 @@ def init_db():
             )
         """)
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS groups_table (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 name TEXT NOT NULL,
                 creator TEXT NOT NULL,
                 description TEXT DEFAULT '',
@@ -123,14 +231,14 @@ def init_db():
         """)
         ensure_column(conn, "groups_table", "pinned_message", "TEXT DEFAULT ''")
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 group_id INTEGER NOT NULL,
                 username TEXT NOT NULL,
                 content TEXT NOT NULL,
                 msg_type TEXT DEFAULT 'text',
-                reactions_json TEXT DEFAULT '{}',
+                reactions_json TEXT DEFAULT '{{}}',
                 reply_to_id INTEGER,
                 reply_to_preview TEXT DEFAULT '',
                 created_at TEXT NOT NULL
@@ -140,9 +248,9 @@ def init_db():
         ensure_column(conn, "messages", "reply_to_id", "INTEGER")
         ensure_column(conn, "messages", "reply_to_preview", "TEXT DEFAULT ''")
 
-        conn.execute("""
+        conn.execute(f"""
             CREATE TABLE IF NOT EXISTS notifications (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id {pk_col},
                 username TEXT DEFAULT '',
                 message TEXT NOT NULL,
                 is_read INTEGER DEFAULT 0,
