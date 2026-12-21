@@ -89,7 +89,7 @@
         <!-- 1. ANA AKIŞ SEKMESİ -->
         <section id="feed-tab" class="tab-content active">
             <div id="post-creator-card" class="post-creator card glass">
-                <textarea id="post-input" placeholder="Aklında ne var? SimpleTalk'ta paylaş veya dosyayı buraya sürükle..."></textarea>
+                <textarea id="post-input" placeholder="Aklında ne var? SimpleTalk'ta paylaş, @kullanici etiketle veya dosyayı buraya sürükle..."></textarea>
                 <div class="post-actions">
                     <label class="btn-media">
                         📷 Foto / Video / GIF
@@ -110,6 +110,7 @@
             </div>
 
             <div id="feed-list"></div>
+            <button type="button" id="load-more-posts-btn" class="btn btn-outline full-width hidden">Daha Fazla Gönderi Yükle</button>
         </section>
 
         <!-- 2. SHORTS & VIDEO SEKMESİ -->
@@ -153,6 +154,7 @@
                         <div id="typing-indicator" class="typing-indicator hidden">yazıyor...</div>
                     </div>
                     <div class="chat-header-actions">
+                        <button type="button" id="load-older-messages-btn" class="btn btn-outline btn-sm hidden" title="Eski Mesajları Yükle">⬆️ Eski Mesajlar</button>
                         <button type="button" id="export-chat-btn" class="btn btn-outline btn-sm" title="Sohbeti .txt Olarak İndir">📥 .TXT</button>
                         <button id="leave-group-btn" class="btn btn-outline btn-sm" title="Gruptan Ayrıl">🚪 Ayrıl</button>
                         <button id="delete-group-btn" class="btn btn-danger btn-sm hidden" title="Grubu Sil">🗑️ Grubu Sil</button>
