@@ -72,6 +72,15 @@ body {
     transition: background 0.3s ease, border-color 0.3s ease;
 }
 
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+a:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+
 /* --- 3. NAVBAR --- */
 .navbar {
     position: sticky;
@@ -446,7 +455,7 @@ body {
     margin: 6px 0 22px;
 }
 
-/* --- 6. GÖNDERİ KARTI --- */
+/* --- 6. GÖNDERİ KARTI & MODERASYON --- */
 .post-header {
     display: flex;
     align-items: center;
@@ -464,6 +473,34 @@ body {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+}
+
+.report-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: background 0.18s, color 0.18s;
+}
+
+.report-btn:hover {
+    background: rgba(245, 158, 11, 0.16);
+    color: #f59e0b;
+}
+
+.blocked-user-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--hover-bg);
+    border: 1px solid var(--glass-border);
+    font-size: 13px;
 }
 
 .avatar {
@@ -522,7 +559,6 @@ img.post-media-preview {
 .action-btn:hover { background: var(--hover-bg); color: var(--text-main); }
 .action-btn:active { transform: scale(1.18); }
 
-/* Kalıcı aktif beğeni / favori / kaydet buton durumları */
 .action-btn.active {
     background: rgba(56, 189, 248, 0.14);
     color: #38bdf8;
@@ -715,7 +751,6 @@ img.post-media-preview {
     animation: stMsgHighlight 0.9s ease;
 }
 
-/* Gerçek alıntı (reply_to) kutusu */
 .reply-quote {
     font-size: 12px;
     padding: 5px 8px;
