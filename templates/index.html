@@ -81,7 +81,10 @@
                 <button type="button" id="reset-bubble-pos-btn" class="account-menu-item">📍 Balon Konumunu Sıfırla</button>
             </div>
 
-            <button id="logout-btn" class="btn btn-danger full-width">Çıkış Yap</button>
+            <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
+                <button type="button" id="logout-btn" class="btn btn-danger full-width">Çıkış Yap</button>
+                <button type="button" id="logout-all-btn" class="btn btn-outline full-width">🔒 Tüm Oturumları Kapat</button>
+            </div>
         </div>
     </div>
 
@@ -333,6 +336,7 @@
                     API / işlem hata ve durum bildirimlerini göster
                 </label>
                 <div class="muted small" id="dev-session-summary">Oturum bilgisi yükleniyor...</div>
+                <div class="muted small" id="session-persistence-note">Kalıcı oturum: Veritabanı anahtarı ile aktif</div>
             </div>
             <button type="button" id="dev-clear-local-btn" class="btn btn-danger full-width" style="margin-top:14px;">🧹 Yerel Tarayıcı Verilerini Temizle</button>
         </div>
