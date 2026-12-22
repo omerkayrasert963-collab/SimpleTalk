@@ -827,6 +827,9 @@ def api_post_comments(post_id):
     uname = current_username()
     created_at = datetime.now().strftime("%H:%M")
     with get_db() as conn:
+        post = conn.execute("SELECT id FROM posts WHERE id = ?", (post_id,)).fetchone()
+        if not post:
+            return jsonify({"success": False, "message": "Gönderi bulunamadı."}), 404
         conn.execute(
             "INSERT INTO comments (post_id, username, text, created_at) VALUES (?, ?, ?, ?)",
             (post_id, uname, text, created_at)
@@ -873,6 +876,9 @@ def api_join_group(group_id):
     session["joined_groups"] = list(joined)
     if first_time:
         with get_db() as conn:
+            grp = conn.execute("SELECT id FROM groups_table WHERE id = ?", (group_id,)).fetchone()
+            if not grp:
+                return jsonify({"success": False, "message": "Grup bulunamadı."}), 404
             conn.execute("UPDATE groups_table SET member_count = member_count + 1 WHERE id = ?", (group_id,))
             conn.commit()
     return jsonify({"success": True})
