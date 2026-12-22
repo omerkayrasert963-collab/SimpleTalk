@@ -92,6 +92,14 @@ body {
     font-size: 18px;
 }
 
+.brand-logo-img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+    border-radius: 8px;
+    display: block;
+}
+
 .nav-tabs {
     display: flex;
     gap: 6px;
@@ -194,6 +202,21 @@ body {
     max-width: 780px;
     margin: 24px auto 80px;
     padding: 0 16px;
+}
+
+.hero-logo-wrap {
+    border-radius: 16px;
+    padding: 10px;
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+
+.hero-logo-img {
+    display: block;
+    width: 100%;
+    max-height: 200px;
+    object-fit: cover;
+    border-radius: 12px;
 }
 
 .stack {
