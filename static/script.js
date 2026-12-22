@@ -1,5 +1,6 @@
 document.addEventListener("DOMContentLoaded", () => {
     const BASE_TITLE = document.title;
+    const DRAFT_KEY = "simpletalk_post_draft";
 
     // --- 0. TEMA GEÇİŞİ (Karanlık / Aydınlık) ---
     const htmlEl = document.documentElement;
@@ -2537,7 +2538,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // --- 14. TASLAK & CANLI ARAMA / FİLTRE ---
-    const DRAFT_KEY = "simpletalk_post_draft";
     const postInputEl = document.getElementById("post-input");
     if (postInputEl) {
         const savedDraft = localStorage.getItem(DRAFT_KEY);
