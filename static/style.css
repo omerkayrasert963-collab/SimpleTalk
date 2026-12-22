@@ -33,7 +33,9 @@
     --shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
 }
 
-* {
+*,
+*::before,
+*::after {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
@@ -90,13 +92,14 @@ body {
     gap: 8px;
     font-weight: 700;
     font-size: 18px;
+    flex-shrink: 0;
 }
 
 .brand-logo-img {
-    width: 28px;
-    height: 28px;
-    object-fit: contain;
-    border-radius: 8px;
+    width: 32px;
+    height: 32px;
+    object-fit: cover;
+    border-radius: 9px;
     display: block;
 }
 
@@ -214,7 +217,7 @@ body {
 .hero-logo-img {
     display: block;
     width: 100%;
-    max-height: 200px;
+    max-height: 210px;
     object-fit: cover;
     border-radius: 12px;
 }
@@ -1063,6 +1066,13 @@ body {
 @media (max-width: 640px) {
     .topbar {
         padding: 10px 12px;
+    }
+    .brand-logo-img {
+        width: 28px;
+        height: 28px;
+    }
+    .hero-logo-img {
+        max-height: 150px;
     }
     .group-form-grid {
         grid-template-columns: 1fr;
