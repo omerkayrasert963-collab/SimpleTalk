@@ -1,1075 +1,459 @@
-:root,
-[data-theme="dark"] {
-    --bg-gradient: radial-gradient(circle at 15% 15%, #1d2b53 0%, #0d111a 55%, #080b12 100%);
-    --surface: rgba(24, 31, 46, 0.72);
-    --surface-strong: rgba(20, 27, 41, 0.94);
-    --text: #eef2ff;
-    --muted: #9aa6c4;
-    --border: rgba(255, 255, 255, 0.12);
-    --hover-bg: rgba(255, 255, 255, 0.08);
-    --primary: #5b7cfa;
-    --primary-hover: #4768ea;
-    --danger: #e5484d;
-    --accent: #38bdf8;
-    --msg-self: rgba(91, 124, 250, 0.28);
-    --msg-other: rgba(255, 255, 255, 0.06);
-    --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-}
-
-[data-theme="light"] {
-    --bg-gradient: radial-gradient(circle at 15% 15%, #dbeafe 0%, #eef2ff 55%, #e2e8f0 100%);
-    --surface: rgba(255, 255, 255, 0.78);
-    --surface-strong: rgba(255, 255, 255, 0.96);
-    --text: #0f172a;
-    --muted: #64748b;
-    --border: rgba(15, 23, 42, 0.12);
-    --hover-bg: rgba(15, 23, 42, 0.06);
-    --primary: #3b66f5;
-    --primary-hover: #2850dc;
-    --danger: #dc2626;
-    --accent: #0284c7;
-    --msg-self: rgba(59, 102, 245, 0.16);
-    --msg-other: rgba(15, 23, 42, 0.05);
-    --shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
-}
-
-* {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-}
-
-body {
-    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg-gradient);
-    background-attachment: fixed;
-    color: var(--text);
-    min-height: 100vh;
-    line-height: 1.5;
-}
-
-.hidden {
-    display: none !important;
-}
-
-.muted {
-    color: var(--muted);
-}
-
-.small {
-    font-size: 12px;
-}
-
-.full-width {
-    width: 100%;
-}
-
-.glass {
-    background: var(--surface);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow);
-}
-
-/* Üst Bar */
-.topbar {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 20px;
-}
-
-.brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 700;
-    font-size: 18px;
-}
-
-.brand-logo-img {
-    width: 28px;
-    height: 28px;
-    object-fit: contain;
-    border-radius: 8px;
-}
-
-.nav-tabs {
-    display: flex;
-    gap: 6px;
-}
-
-.nav-tab {
-    background: transparent;
-    border: 1px solid transparent;
-    color: var(--muted);
-    padding: 7px 14px;
-    border-radius: 10px;
-    cursor: pointer;
-    font-weight: 600;
-    transition: all 0.2s ease;
-}
-
-.nav-tab:hover {
-    background: var(--hover-bg);
-    color: var(--text);
-}
-
-.nav-tab.active {
-    background: var(--primary);
-    color: #fff;
-}
-
-.header-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.icon-btn {
-    position: relative;
-    background: var(--hover-bg);
-    border: 1px solid var(--border);
-    color: var(--text);
-    border-radius: 10px;
-    padding: 7px 10px;
-    cursor: pointer;
-    font-size: 14px;
-    transition: transform 0.15s ease, background 0.2s ease;
-}
-
-.icon-btn:hover {
-    background: var(--border);
-}
-
-.notif-dot {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--danger);
-}
-
-/* Bildirim Paneli */
-.notif-panel {
-    position: fixed;
-    top: 62px;
-    right: 20px;
-    width: 320px;
-    max-height: 400px;
-    overflow-y: auto;
-    z-index: 50;
-    border-radius: 14px;
-    padding: 12px;
-}
-
-.panel-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-    gap: 8px;
-}
-
-.panel-actions {
-    display: flex;
-    gap: 6px;
-}
-
-.notif-list {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.notif-item {
-    padding: 8px 10px;
-    border-radius: 10px;
-    background: var(--hover-bg);
-    font-size: 13px;
-}
-
-/* Ana Konteyner & Kartlar */
-.container {
-    max-width: 780px;
-    margin: 24px auto 80px;
-    padding: 0 16px;
-}
-
-.hero-logo-wrap {
-    border-radius: 16px;
-    padding: 10px;
-    margin-bottom: 16px;
-    overflow: hidden;
-}
-
-.hero-logo-img {
-    display: block;
-    width: 100%;
-    max-height: 200px;
-    object-fit: cover;
-    border-radius: 12px;
-}
-
-.stack {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-
-.stack-sm {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.card {
-    border-radius: 16px;
-    padding: 16px;
-}
-
-.drag-over {
-    border-color: var(--primary);
-    box-shadow: 0 0 0 2px rgba(91, 124, 250, 0.35);
-}
-
-.input-field {
-    width: 100%;
-    background: var(--hover-bg);
-    border: 1px solid var(--border);
-    color: var(--text);
-    border-radius: 10px;
-    padding: 10px 12px;
-    font-size: 14px;
-    font-family: inherit;
-    outline: none;
-}
-
-.input-field:focus {
-    border-color: var(--primary);
-}
-
-.input-sm {
-    padding: 6px 10px;
-    font-size: 13px;
-}
-
-.btn {
-    border: 1px solid transparent;
-    border-radius: 10px;
-    padding: 8px 14px;
-    font-weight: 600;
-    font-size: 14px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    text-decoration: none;
-    transition: all 0.18s ease;
-}
-
-.btn-primary {
-    background: var(--primary);
-    color: #fff;
-}
-
-.btn-primary:hover {
-    background: var(--primary-hover);
-}
-
-.btn-outline {
-    background: transparent;
-    border-color: var(--border);
-    color: var(--text);
-}
-
-.btn-outline:hover {
-    background: var(--hover-bg);
-}
-
-.btn-danger {
-    background: var(--danger);
-    color: #fff;
-}
-
-.btn-sm {
-    padding: 5px 10px;
-    font-size: 12px;
-}
-
-/* Oluşturucu ve Filtre */
-.creator-card textarea {
-    resize: vertical;
-    margin-bottom: 10px;
-}
-
-.creator-toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.creator-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.filter-bar {
-    display: flex;
-    gap: 10px;
-    padding: 10px 12px;
-    border-radius: 14px;
-    margin-bottom: 14px;
-}
-
-.filter-search {
-    flex: 1;
-}
-
-.filter-select {
-    width: 150px;
-}
-
-.load-more-wrap {
-    margin-top: 16px;
-    text-align: center;
-}
-
-/* Gönderiler ve Shorts */
-.post-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
-}
-
-.post-header-left {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.post-header-actions {
-    display: flex;
-    gap: 6px;
-}
-
-.avatar {
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    background: var(--primary);
-    color: #fff;
-    font-weight: 700;
-    font-size: 14px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    flex-shrink: 0;
-}
-
-.avatar-lg {
-    width: 56px;
-    height: 56px;
-    font-size: 20px;
-}
-
-.avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.clickable-username {
-    cursor: pointer;
-}
-
-.clickable-username:hover {
-    text-decoration: underline;
-}
-
-.mention-tag {
-    color: var(--accent);
-    font-weight: 600;
-}
-
-.post-content-text {
-    white-space: pre-wrap;
-    word-break: break-word;
-    margin-bottom: 10px;
-}
-
-.post-media-preview {
-    width: 100%;
-    max-height: 440px;
-    object-fit: cover;
-    border-radius: 12px;
-    margin-top: 6px;
-}
-
-.post-footer {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
-}
-
-.action-btn {
-    background: var(--hover-bg);
-    border: 1px solid transparent;
-    color: var(--text);
-    border-radius: 9px;
-    padding: 6px 10px;
-    font-size: 13px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.action-btn.active {
-    border-color: var(--primary);
-    background: rgba(91, 124, 250, 0.18);
-}
-
-.delete-mini-btn,
-.report-btn {
-    background: var(--hover-bg);
-    border: 1px solid var(--border);
-    color: var(--text);
-    border-radius: 8px;
-    padding: 4px 8px;
-    cursor: pointer;
-    font-size: 12px;
-}
-
-.comments-box {
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
-}
-
-.comments-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-bottom: 10px;
-}
-
-.comment-item {
-    padding: 7px 10px;
-    border-radius: 9px;
-    background: var(--hover-bg);
-    font-size: 13px;
-}
-
-.comment-form {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-}
-
-.shorts-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 14px;
-    margin-top: 14px;
-}
-
-/* Gruplar & Sohbet */
-.group-creator {
-    margin-bottom: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.group-form-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-}
-
-.groups-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 12px;
-    margin-bottom: 16px;
-}
-
-.unread-badge {
-    background: var(--primary);
-    color: #fff;
-    font-size: 11px;
-    padding: 2px 7px;
-    border-radius: 999px;
-    margin-left: 6px;
-}
-
-.chat-box {
-    margin-top: 12px;
-}
-
-.chat-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--border);
-}
-
-.chat-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-}
-
-.chat-search {
-    width: 170px;
-    padding: 6px 10px;
-    font-size: 13px;
-}
-
-.pinned-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    margin-top: 10px;
-    padding: 8px 12px;
-    border-radius: 10px;
-    background: rgba(91, 124, 250, 0.16);
-    font-size: 13px;
-}
-
-.chat-older-wrap {
-    text-align: center;
-    margin: 8px 0;
-}
-
-.chat-messages {
-    height: 360px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 4px;
-}
-
-.chat-msg {
-    max-width: 78%;
-    padding: 9px 12px;
-    border-radius: 14px;
-    background: var(--msg-other);
-    border: 1px solid var(--border);
-    align-self: flex-start;
-    word-break: break-word;
-}
-
-.chat-msg.self {
-    align-self: flex-end;
-    background: var(--msg-self);
-}
-
-.chat-msg img,
-.chat-msg video,
-.chat-msg audio {
-    display: block;
-    max-width: 100%;
-    border-radius: 10px;
-    margin-top: 6px;
-}
-
-.reply-quote {
-    font-size: 12px;
-    padding: 5px 8px;
-    border-left: 3px solid var(--accent);
-    background: var(--hover-bg);
-    border-radius: 6px;
-    margin-bottom: 6px;
-    cursor: pointer;
-}
-
-.msg-meta {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    margin-top: 6px;
-    font-size: 11px;
-    color: var(--muted);
-}
-
-.msg-actions {
-    display: flex;
-    gap: 4px;
-    flex-wrap: wrap;
-}
-
-.msg-action-btn {
-    background: transparent;
-    border: none;
-    color: var(--muted);
-    cursor: pointer;
-    font-size: 12px;
-    padding: 2px 4px;
-    border-radius: 6px;
-}
-
-.msg-action-btn:hover {
-    background: var(--hover-bg);
-    color: var(--text);
-}
-
-.typing-indicator {
-    padding: 4px 8px;
-}
-
-.reply-preview {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 6px 10px;
-    border-radius: 10px;
-    background: var(--hover-bg);
-    margin-bottom: 8px;
-    font-size: 12px;
-}
-
-.chat-input-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 8px;
-}
-
-.chat-text-input {
-    flex: 1;
-}
-
-.voice-timer {
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--danger);
-}
-
-.voice-recording {
-    border-color: var(--danger);
-    color: var(--danger);
-}
-
-/* Emoji & GIF Seçiciler */
-.picker-box {
-    margin-top: 10px;
-    padding: 12px;
-    border-radius: 14px;
-}
-
-.picker-header {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 10px;
-}
-
-.emoji-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
-    gap: 4px;
-    max-height: 200px;
-    overflow-y: auto;
-}
-
-.emoji-item {
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    border-radius: 8px;
-}
-
-.emoji-item:hover {
-    background: var(--hover-bg);
-}
-
-.gif-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    gap: 8px;
-    max-height: 240px;
-    overflow-y: auto;
-}
-
-.gif-result-item {
-    width: 100%;
-    height: 95px;
-    object-fit: cover;
-    border-radius: 8px;
-    cursor: pointer;
-}
-
-/* Yüzen Hesap Balonu & Menü */
-.floating-account {
-    position: fixed;
-    right: 28px;
-    bottom: 28px;
-    width: 54px;
-    height: 54px;
-    border-radius: 50%;
-    background: var(--primary);
-    color: #fff;
-    font-weight: 700;
-    font-size: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: grab;
-    user-select: none;
-    touch-action: none;
-    z-index: 60;
-    box-shadow: var(--shadow);
-    overflow: hidden;
-}
-
-.floating-account:active {
-    cursor: grabbing;
-}
-
-.floating-account img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.account-menu {
-    position: fixed;
-    width: 268px;
-    border-radius: 16px;
-    padding: 14px;
-    z-index: 65;
-}
-
-.menu-user-header {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 10px;
-}
-
-.menu-avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    object-fit: cover;
-}
-
-.menu-handle {
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.menu-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 10px;
-}
-
-.menu-actions {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-/* Modallar */
-.modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    z-index: 80;
-}
-
-.modal-card {
-    width: 100%;
-    max-width: 440px;
-    max-height: 88vh;
-    overflow-y: auto;
-    border-radius: 18px;
-    padding: 18px;
-}
-
-.modal-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 14px;
-}
-
-.recent-accounts {
-    margin-bottom: 12px;
-}
-
-.recent-accounts-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 6px;
-}
-
-.recent-account-chip {
-    background: var(--hover-bg);
-    border: 1px solid var(--border);
-    color: var(--text);
-    border-radius: 999px;
-    padding: 4px 10px;
-    font-size: 12px;
-    cursor: pointer;
-}
-
-.strength-text {
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.strength-weak { color: #ef4444; }
-.strength-medium { color: #f59e0b; }
-.strength-strong { color: #10b981; }
-
-.checkbox-label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-    cursor: pointer;
-}
-
-.profile-stats {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
-    margin-bottom: 12px;
-}
-
-.stat-box {
-    background: var(--hover-bg);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px;
-    text-align: center;
-}
-
-.stat-box strong {
-    display: block;
-    font-size: 15px;
-}
-
-.avatar-edit-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 10px;
-}
-
-.avatar-preview {
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    object-fit: cover;
-}
-
-.blocked-user-card {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 10px;
-    border-radius: 10px;
-    background: var(--hover-bg);
-}
-
-.share-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 10px 0;
-}
-
-.preview-user-top {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    margin-bottom: 12px;
-}
-
-.preview-bio {
-    font-size: 13px;
-    margin-top: 4px;
-}
-
-/* Lightbox & Yukarı Çık */
-.lightbox-backdrop {
-    z-index: 95;
-}
-
-.lightbox-close {
-    position: fixed;
-    top: 20px;
-    right: 20px;
-}
-
-.lightbox-img {
-    max-width: 92vw;
-    max-height: 88vh;
-    border-radius: 14px;
-    object-fit: contain;
-}
-
-.scroll-top-btn {
-    position: fixed;
-    left: 24px;
-    bottom: 28px;
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
-    border: 1px solid var(--border);
-    color: var(--text);
-    cursor: pointer;
-    font-size: 18px;
-    z-index: 55;
-}
-
-/* Toast & İskelet Yükleme */
-#toast-container {
-    position: fixed;
-    top: 66px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 100;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    pointer-events: none;
-}
-
-.toast {
-    background: var(--surface-strong);
-    color: var(--text);
-    border: 1px solid var(--border);
-    padding: 9px 16px;
-    border-radius: 12px;
-    font-size: 13px;
-    font-weight: 600;
-    box-shadow: var(--shadow);
-}
-
-.skeleton-card {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-.skeleton-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.skeleton-circle {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: var(--hover-bg);
-}
-
-.skeleton-line {
-    height: 12px;
-    border-radius: 6px;
-    background: var(--hover-bg);
-    margin-bottom: 6px;
-}
-
-.skeleton-line.short {
-    width: 45%;
-}
-
-.skeleton-box {
-    height: 120px;
-    border-radius: 12px;
-    background: var(--hover-bg);
-}
-
-/* Animasyonlar */
-@keyframes pulseOnce {
-    0% { transform: scale(1); }
-    50% { transform: scale(1.16); }
-    100% { transform: scale(1); }
-}
-
-.pulse-once {
-    animation: pulseOnce 0.36s ease;
-}
-
-@keyframes floatUpFade {
-    0% { opacity: 1; transform: translate(-50%, 0) scale(0.9); }
-    100% { opacity: 0; transform: translate(-50%, -46px) scale(1.25); }
-}
-
-.floating-heart {
-    position: fixed;
-    pointer-events: none;
-    z-index: 90;
-    font-size: 18px;
-    animation: floatUpFade 0.8s ease forwards;
-}
-
-@keyframes highlightFlash {
-    0% { box-shadow: 0 0 0 3px var(--accent); }
-    100% { box-shadow: none; }
-}
-
-.highlight-msg {
-    animation: highlightFlash 0.9s ease;
-}
-
-.no-animations *,
-.no-animations *::before,
-.no-animations *::after {
-    animation: none !important;
-    transition: none !important;
-}
-
-@media (max-width: 640px) {
-    .topbar {
-        padding: 10px 12px;
-    }
-    .group-form-grid {
-        grid-template-columns: 1fr;
-    }
-    .profile-stats {
-        grid-template-columns: repeat(2, 1fr);
-    }
-    .chat-search {
-        width: 100%;
-    }
-}
+<!DOCTYPE html>
+<html lang="tr" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SimpleTalk</title>
+    <link rel="icon" type="image/jpeg" href="/static/logo-icon.jpeg">
+    <link rel="apple-touch-icon" href="/static/logo-icon.jpeg">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div id="toast-container" aria-live="polite"></div>
+
+    <header class="topbar glass">
+        <div class="brand">
+            <img src="/static/logo-icon.jpeg" alt="SimpleTalk Logo" class="brand-logo-img">
+            <span class="brand-name">SimpleTalk</span>
+        </div>
+
+        <nav class="nav-tabs" role="tablist">
+            <button type="button" class="nav-tab active" data-tab="feed-tab">Akış</button>
+            <button type="button" class="nav-tab" data-tab="shorts-tab">Shorts</button>
+            <button type="button" class="nav-tab" data-tab="groups-tab">Gruplar</button>
+        </nav>
+
+        <div class="header-actions">
+            <button type="button" id="notif-btn" class="icon-btn" title="Bildirimler">
+                🔔<span id="notif-dot" class="notif-dot hidden"></span>
+            </button>
+            <button type="button" id="sound-toggle" class="icon-btn" title="Ses Efektleri">🔊</button>
+            <button type="button" id="theme-toggle" class="icon-btn" title="Tema Değiştir">🌙</button>
+            <button type="button" id="settings-btn" class="icon-btn" title="Ayarlar">⚙️</button>
+        </div>
+    </header>
+
+    <!-- Bildirim Paneli -->
+    <aside id="notif-panel" class="notif-panel glass hidden">
+        <div class="panel-header">
+            <strong>Bildirimler</strong>
+            <div class="panel-actions">
+                <button type="button" id="mark-all-read-btn" class="btn btn-outline btn-sm">Tümünü Oku</button>
+                <button type="button" id="clear-notifs-btn" class="btn btn-outline btn-sm">Temizle</button>
+            </div>
+        </div>
+        <div id="notif-list" class="notif-list"></div>
+    </aside>
+
+    <main class="container">
+        <div class="hero-logo-wrap glass">
+            <img src="/static/logo-banner.png" alt="SimpleTalk Banner" class="hero-logo-img">
+        </div>
+
+        <!-- AKIŞ SEKMESİ -->
+        <section id="feed-tab" class="tab-content">
+            <div id="post-creator-card" class="card glass creator-card">
+                <textarea id="post-input" class="input-field" rows="3" placeholder="Ne düşünüyorsun? @kullanici etiketleyebilirsin..."></textarea>
+                <div class="creator-toolbar">
+                    <div class="creator-left">
+                        <label class="btn btn-outline btn-sm file-label">
+                            📎 Medya Ekle
+                            <input type="file" id="post-media" accept="image/*,video/*" hidden>
+                        </label>
+                        <span id="post-file-name" class="muted small"></span>
+                    </div>
+                    <button type="button" id="share-post-btn" class="btn btn-primary">Paylaş</button>
+                </div>
+            </div>
+
+            <div class="filter-bar glass">
+                <input type="search" id="feed-search-input" class="input-field filter-search" placeholder="Akışta ara (/ kısayolu)...">
+                <select id="feed-filter-select" class="input-field filter-select">
+                    <option value="all">Tümü</option>
+                    <option value="media">Görseller</option>
+                    <option value="video">Videolar</option>
+                </select>
+            </div>
+
+            <div id="feed-list" class="stack"></div>
+
+            <div class="load-more-wrap">
+                <button type="button" id="load-more-posts-btn" class="btn btn-outline hidden">Daha Fazla Gönderi Yükle</button>
+            </div>
+        </section>
+
+        <!-- SHORTS SEKMESİ -->
+        <section id="shorts-tab" class="tab-content hidden">
+            <div class="card glass creator-card">
+                <input type="text" id="short-caption" class="input-field" placeholder="Shorts açıklaması yaz...">
+                <div class="creator-toolbar">
+                    <div class="creator-left">
+                        <label class="btn btn-outline btn-sm file-label">
+                            🎬 Video Seç
+                            <input type="file" id="short-file" accept="video/*" hidden>
+                        </label>
+                        <span id="short-file-name" class="muted small"></span>
+                    </div>
+                    <button type="button" id="upload-short-btn" class="btn btn-primary">Yayınla</button>
+                </div>
+            </div>
+            <div id="shorts-list" class="shorts-grid"></div>
+        </section>
+
+        <!-- GRUPLAR VE SOHBET SEKMESİ -->
+        <section id="groups-tab" class="tab-content hidden">
+            <div class="card glass group-creator">
+                <h3>Yeni Grup Oluştur</h3>
+                <div class="group-form-grid">
+                    <input type="text" id="group-name" class="input-field" placeholder="Grup adı">
+                    <input type="text" id="group-creator" class="input-field" placeholder="Kurucu adı (opsiyonel)">
+                </div>
+                <input type="text" id="group-desc" class="input-field" placeholder="Grup açıklaması">
+                <button type="button" id="create-group-btn" class="btn btn-primary">Grup Oluştur</button>
+            </div>
+
+            <div id="groups-list" class="groups-grid"></div>
+
+            <div id="chat-box" class="card glass chat-box hidden">
+                <div class="chat-header">
+                    <div>
+                        <h3 id="chat-group-name">Sohbet</h3>
+                        <p id="chat-group-meta" class="muted small"></p>
+                    </div>
+                    <div class="chat-header-actions">
+                        <input type="search" id="chat-search-input" class="input-field chat-search" placeholder="Sohbette ara...">
+                        <button type="button" id="export-chat-btn" class="btn btn-outline btn-sm" title=".txt olarak indir">📥 .TXT</button>
+                        <button type="button" id="leave-group-btn" class="btn btn-outline btn-sm">Ayrıl</button>
+                        <button type="button" id="delete-group-btn" class="btn btn-danger btn-sm hidden">Grubu Sil</button>
+                        <button type="button" id="close-chat-btn" class="icon-btn" title="Kapat">✕</button>
+                    </div>
+                </div>
+
+                <div id="pinned-message-bar" class="pinned-bar hidden">
+                    <span id="pinned-message-text"></span>
+                    <button type="button" id="unpin-message-btn" class="btn btn-outline btn-sm">Kaldır</button>
+                </div>
+
+                <div class="chat-older-wrap">
+                    <button type="button" id="load-older-messages-btn" class="btn btn-outline btn-sm hidden">Daha Eski Mesajları Yükle</button>
+                </div>
+
+                <div id="chat-messages" class="chat-messages"></div>
+
+                <div id="typing-indicator" class="typing-indicator muted small hidden"></div>
+
+                <div id="reply-preview" class="reply-preview hidden">
+                    <span id="reply-preview-text"></span>
+                    <button type="button" id="cancel-reply-btn" class="icon-btn" title="Yanıtı İptal Et">✕</button>
+                </div>
+
+                <div class="chat-input-row">
+                    <button type="button" id="emoji-toggle-btn" class="icon-btn" title="Emoji">😊</button>
+                    <button type="button" id="gif-toggle-btn" class="icon-btn" title="GIF">GIF</button>
+                    <label class="icon-btn file-label" title="Dosya Gönder">
+                        📎
+                        <input type="file" id="chat-file-input" accept="image/*,video/*,audio/*" hidden>
+                    </label>
+                    <button type="button" id="voice-record-btn" class="icon-btn" title="Sesli Mesaj">🎙️</button>
+                    <span id="voice-timer" class="voice-timer hidden">00:00</span>
+                    <input type="text" id="chat-text-input" class="input-field chat-text-input" placeholder="Mesaj yaz...">
+                    <button type="button" id="send-chat-btn" class="btn btn-primary">Gönder</button>
+                </div>
+
+                <!-- Emoji Seçici -->
+                <div id="emoji-picker" class="picker-box glass hidden">
+                    <div class="picker-header">
+                        <input type="search" id="emoji-search-input" class="input-field" placeholder="Emoji ara...">
+                        <button type="button" id="close-emoji-picker" class="icon-btn">✕</button>
+                    </div>
+                    <div id="emoji-results" class="emoji-grid"></div>
+                </div>
+
+                <!-- GIF Seçici -->
+                <div id="gif-picker" class="picker-box glass hidden">
+                    <div class="picker-header">
+                        <input type="search" id="gif-search-input" class="input-field" placeholder="GIF ara...">
+                        <button type="button" id="gif-search-btn" class="btn btn-primary btn-sm">Ara</button>
+                        <button type="button" id="close-gif-picker" class="icon-btn">✕</button>
+                    </div>
+                    <div id="gif-results" class="gif-grid"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- SÜRÜKLENEBİLİR HESAP BALONU -->
+    <div id="floating-account" class="floating-account" title="Hesap Menüsü (Sürükleyebilirsin)">
+        <span id="account-initials">?</span>
+        <img id="account-avatar-img" class="hidden" alt="Profil">
+    </div>
+
+    <!-- HESAP MENÜSÜ -->
+    <div id="account-menu" class="account-menu glass hidden">
+        <div id="logged-in-view" class="hidden">
+            <div class="menu-user-header">
+                <img id="menu-avatar-img" class="menu-avatar hidden" alt="Avatar">
+                <div>
+                    <div id="account-username-display" class="menu-handle" title="Kopyalamak için tıkla">@kullanici</div>
+                    <div id="account-bio-display" class="muted small"></div>
+                </div>
+            </div>
+
+            <div class="menu-row">
+                <label class="muted small" for="account-status-select">Durum:</label>
+                <select id="account-status-select" class="input-field input-sm">
+                    <option value="online">Çevrimiçi ●</option>
+                    <option value="dnd">Rahatsız Etme 🌙</option>
+                    <option value="invisible">Görünmez 👻</option>
+                </select>
+            </div>
+
+            <div class="menu-actions">
+                <button type="button" id="open-profile-btn" class="btn btn-outline btn-sm">👤 Profili Düzenle</button>
+                <button type="button" id="open-account-info-btn" class="btn btn-outline btn-sm">🔑 Hesap Bilgileri</button>
+                <button type="button" id="open-saved-modal-btn" class="btn btn-outline btn-sm">🔖 Kaydedilenler</button>
+                <button type="button" id="open-favorites-modal-btn" class="btn btn-outline btn-sm">⭐ Favoriler</button>
+                <button type="button" id="open-blocked-modal-btn" class="btn btn-outline btn-sm">🚫 Engellenenler</button>
+                <button type="button" id="share-account-btn" class="btn btn-outline btn-sm">🔗 Profili Paylaş</button>
+                <button type="button" id="switch-account-btn" class="btn btn-outline btn-sm">🔄 Hesap Değiştir</button>
+                <button type="button" id="reset-bubble-pos-btn" class="btn btn-outline btn-sm">📍 Balonu Sıfırla</button>
+                <button type="button" id="open-dev-modal-btn" class="btn btn-outline btn-sm">🛠️ Geliştirici</button>
+                <button type="button" id="logout-btn" class="btn btn-danger btn-sm">Çıkış Yap</button>
+            </div>
+        </div>
+
+        <div id="logged-out-view">
+            <p class="muted small">Henüz giriş yapılmadı.</p>
+            <div class="menu-actions">
+                <button type="button" id="open-login-btn" class="btn btn-primary btn-sm">Giriş Yap</button>
+                <button type="button" id="open-register-btn" class="btn btn-outline btn-sm">Kayıt Ol</button>
+                <button type="button" id="open-blocked-modal-btn-guest" class="btn btn-outline btn-sm">🚫 Engellenenler</button>
+                <button type="button" id="reset-bubble-pos-btn-guest" class="btn btn-outline btn-sm">📍 Balonu Sıfırla</button>
+                <button type="button" id="open-dev-modal-btn-guest" class="btn btn-outline btn-sm">🛠️ Geliştirici</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GİRİŞ / KAYIT MODALI -->
+    <div id="auth-modal" class="modal-backdrop hidden">
+        <div class="modal-card glass">
+            <div class="modal-header">
+                <h3>Hesap</h3>
+                <button type="button" id="close-modal" class="icon-btn">✕</button>
+            </div>
+
+            <div id="recent-accounts-box" class="recent-accounts hidden">
+                <span class="muted small">Son Hesaplar:</span>
+                <div id="recent-accounts-list" class="recent-accounts-list"></div>
+            </div>
+
+            <form id="login-form" class="stack-sm">
+                <input type="text" id="login-username" class="input-field" placeholder="Kullanıcı adı" required>
+                <input type="password" id="login-password" class="input-field" placeholder="Şifre" required>
+                <button type="submit" class="btn btn-primary full-width">Giriş Yap</button>
+                <button type="button" id="go-to-register-btn" class="btn btn-outline btn-sm full-width">Hesabın yok mu? Kayıt Ol</button>
+            </form>
+
+            <form id="register-form" class="stack-sm hidden">
+                <input type="text" id="reg-username" class="input-field" placeholder="Kullanıcı adı (2-30 karakter)" required>
+                <input type="password" id="reg-password" class="input-field" placeholder="Şifre (en az 4 karakter)" required>
+                <div id="password-strength" class="strength-text">Şifre gücü: Zayıf</div>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="allow-weak-password">
+                    <span>Zayıf şifreyi yine de kullan</span>
+                </label>
+                <button type="submit" class="btn btn-primary full-width">Kayıt Ol</button>
+                <button type="button" id="go-to-login-btn" class="btn btn-outline btn-sm full-width">Zaten hesabın var mı? Giriş Yap</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- PROFİL DÜZENLEME MODALI -->
+    <div id="profile-modal" class="modal-backdrop hidden">
+        <div class="modal-card glass">
+            <div class="modal-header">
+                <h3>Profili Düzenle</h3>
+                <button type="button" id="close-profile-modal" class="icon-btn">✕</button>
+            </div>
+            <div class="profile-stats">
+                <div class="stat-box"><strong id="stat-posts">0</strong><span class="muted small">Gönderi</span></div>
+                <div class="stat-box"><strong id="stat-groups">0</strong><span class="muted small">Grup</span></div>
+                <div class="stat-box"><strong id="stat-saved">0</strong><span class="muted small">Kaydedilen</span></div>
+                <div class="stat-box"><strong id="stat-favorites">0</strong><span class="muted small">Favori</span></div>
+            </div>
+            <div class="avatar-edit-row">
+                <img id="edit-avatar-preview" class="avatar-preview hidden" alt="Önizleme">
+                <label class="btn btn-outline btn-sm file-label">
+                    Fotoğraf Seç
+                    <input type="file" id="profile-avatar-input" accept="image/*" hidden>
+                </label>
+            </div>
+            <textarea id="profile-bio-input" class="input-field" rows="3" maxlength="200" placeholder="Biyografin..."></textarea>
+            <button type="button" id="save-profile-btn" class="btn btn-primary full-width">Kaydet</button>
+        </div>
+    </div>
+
+    <!-- HESAP BİLGİLERİ MODALI -->
+    <div id="account-info-modal" class="modal-backdrop hidden">
+        <div class="modal-card glass">
+            <div class="modal-header">
+                <h3>Hesap Bilgileri</h3>
+                <button type="button" id="close-account-info-modal" class="icon-btn">✕</button>
+            </div>
+            <form id="account-info-form" class="stack-sm">
+                <label class="muted small" for="info-username-input">Kullanıcı Adı</label>
+                <input type="text" id="info-username-input" class="input-field" required>
+                <label class="muted small" for="info-current-password">Mevcut Şifre (şifre değişecekse)</label>
+                <input type="password" id="info-current-password" class="input-field">
+                <label class="muted small" for="info-new-password">Yeni Şifre (opsiyonel)</label>
+                <input type="password" id="info-new-password" class="input-field">
+                <button type="submit" class="btn btn-primary full-width">Bilgileri Güncelle</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ENGELLENEN KULLANICILAR MODALI -->
+    <div id="blocked-users-modal" class="modal-backdrop hidden">
+        <div class="modal-card glass">
+            <div class="modal-header">
+                <h3>Engellenen Kullanıcılar</h3>
+                <button type="button" id="close-blocked-users-modal" class="icon-btn">✕</button>
+            </div>
+            <div id="blocked-users-list" class="stack-sm"></div>
+        </div>
+    </div>
+
+    <!-- ŞİKAYET MODALI -->
+    <div id="report-modal" class="modal-backdrop hidden">
+        <div class="modal-card glass">
+            <div class="modal-header">
+                <h3>İçeriği Şikayet Et</h3>
+                <button type="button" id="close-report-modal" class="icon-btn">✕</button>
+            </div>
+            <p id="report-target-summary" class="muted small"></p>
+            <form id="report-form" class="stack-sm">
+                <select id="report-reason-select" class="input-field">
+                    <option value="spam">Spam / Reklam</option>
+                    <option value="harassment">Taciz / Hakaret</option>
+                    <option value="inappropriate">Uygunsuz İçerik</option>
+                    <option value="other">Diğer</option>
+                </select>
+                <textarea id="report-detail-input" class="input-field" rows="3" maxlength="500" placeholder="Ek açıklama (opsiyonel)..."></textarea>
+                <button type="submit" class="btn btn-danger full-width">Şikayeti Gönder</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- AYARLAR MODALI -->
+    <div id="settings-modal" class="modal-backdrop hidden">
+        <div class="modal-card glass">
+            <div class="modal-header">
+                <h3>Ayarlar</h3>
+                <button type="button" id="close-settings-modal" class="icon-btn">✕</button>
+            </div>
+            <div class="stack-sm">
+                <label class="checkbox-label"><input type="checkbox" id="setting-sounds"> <span>Ses efektleri</span></label>
+                <label class="checkbox-label"><input type="checkbox" id="setting-notif-sounds"> <span>Bildirim sesleri</span></label>
+                <label class="checkbox-label"><input type="checkbox" id="setting-animations"> <span>Animasyonlar</span></label>
+                <label class="checkbox-label"><input type="checkbox" id="setting-typing"> <span>"Yazıyor..." göstergesini paylaş</span></label>
+                <label class="muted small" for="setting-theme">Tema</label>
+                <select id="setting-theme" class="input-field">
+                    <option value="dark">Karanlık 🌙</option>
+                    <option value="light">Aydınlık ☀️</option>
+                </select>
+                <button type="button" id="save-settings-btn" class="btn btn-primary full-width">Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- KAYDEDİLENLER MODALI -->
+    <div id="saved-modal" class="modal-backdrop hidden">
+        <div class="modal-card glass">
+            <div class="modal-header">
+                <h3>🔖 Kaydedilenler</h3>
+                <button type="button" id="close-saved-modal" class="icon-btn">✕</button>
+            </div>
+            <div id="saved-modal-list" class="stack-sm"></div>
+        </div>
+    </div>
+
+    <!-- FAVORİLER MODALI -->
+    <div id="favorites-modal" class="modal-backdrop hidden">
+        <div class="modal-card glass">
+            <div class="modal-header">
+                <h3>⭐ Favoriler</h3>
+                <button type="button" id="close-favorites-modal" class="icon-btn">✕</button>
+            </div>
+            <div id="favorites-modal-list" class="stack-sm"></div>
+        </div>
+    </div>
+
+    <!-- GELİŞTİRİCİ MODALI -->
+    <div id="dev-modal" class="modal-backdrop hidden">
+        <div class="modal-card glass">
+            <div class="modal-header">
+                <h3>🛠️ Geliştirici Seçenekleri</h3>
+                <button type="button" id="close-dev-modal" class="icon-btn">✕</button>
+            </div>
+            <p id="dev-session-summary" class="muted small"></p>
+            <label class="checkbox-label"><input type="checkbox" id="dev-debug-toasts"> <span>Hata ayıklama bildirimleri (Debug Toasts)</span></label>
+            <button type="button" id="dev-clear-local-btn" class="btn btn-danger btn-sm full-width">Yerel Verileri Temizle</button>
+        </div>
+    </div>
+
+    <!-- PAYLAŞIM MODALI -->
+    <div id="share-modal" class="modal-backdrop hidden">
+        <div class="modal-card glass">
+            <div class="modal-header">
+                <h3>Paylaş</h3>
+                <button type="button" id="close-share-modal" class="icon-btn">✕</button>
+            </div>
+            <p id="share-preview-text" class="muted small"></p>
+            <div class="share-links">
+                <a id="share-whatsapp" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                <a id="share-x" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer">X (Twitter)</a>
+                <a id="share-telegram" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer">Telegram</a>
+                <a id="share-facebook" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer">Facebook</a>
+                <button type="button" id="share-instagram-btn" class="btn btn-outline btn-sm">Instagram</button>
+            </div>
+            <button type="button" id="copy-share-link-btn" class="btn btn-primary full-width">Bağlantıyı Kopyala</button>
+        </div>
+    </div>
+
+    <!-- KULLANICI ÖNİZLEME MODALI -->
+    <div id="user-preview-modal" class="modal-backdrop hidden">
+        <div class="modal-card glass">
+            <div class="modal-header">
+                <h3 id="preview-user-handle">@kullanici</h3>
+                <button type="button" id="close-user-preview-modal" class="icon-btn">✕</button>
+            </div>
+            <div class="preview-user-top">
+                <div id="preview-user-avatar" class="avatar avatar-lg">?</div>
+                <div>
+                    <div id="preview-user-meta" class="muted small"></div>
+                    <p id="preview-user-bio" class="preview-bio"></p>
+                </div>
+            </div>
+            <div class="profile-stats">
+                <div class="stat-box"><strong id="preview-stat-posts">0</strong><span class="muted small">Gönderi</span></div>
+                <div class="stat-box"><strong id="preview-stat-comments">0</strong><span class="muted small">Yorum</span></div>
+            </div>
+            <div class="stack-sm">
+                <button type="button" id="preview-filter-posts-btn" class="btn btn-outline btn-sm full-width">Gönderilerini Filtrele</button>
+                <button type="button" id="preview-block-user-btn" class="btn btn-danger btn-sm full-width">🚫 Kullanıcıyı Engelle</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GÖRSEL LIGHTBOX MODALI -->
+    <div id="lightbox-modal" class="modal-backdrop lightbox-backdrop hidden">
+        <button type="button" id="close-lightbox-btn" class="icon-btn lightbox-close" title="Kapat">✕</button>
+        <img id="lightbox-img" class="lightbox-img" alt="Büyük Görsel">
+    </div>
+
+    <!-- YUKARI ÇIK BUTONU -->
+    <button type="button" id="scroll-top-btn" class="scroll-top-btn glass hidden" title="Yukarı Çık">↑</button>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>
